@@ -104,31 +104,44 @@ static void status_ensure(void)
 
 // ---- building blocks -------------------------------------------------------
 
+static volatile bool s_hw_keyboard, s_started;
+static lv_obj_t *s_field, *s_field_kb;  // the focused text field and its keyboard
+
+static void field_done(lv_obj_t *ta, lv_obj_t *kb)
+{
+    if (ta) lv_obj_remove_state(ta, LV_STATE_FOCUSED);
+    if (s_field == ta) s_field = NULL;
+    lv_keyboard_set_textarea(kb, NULL);
+    lv_obj_add_flag(kb, LV_OBJ_FLAG_HIDDEN);
+}
+
 static void kb_event(lv_event_t *e)
 {
     lv_obj_t *kb = lv_event_get_target(e);
     lv_event_code_t code = lv_event_get_code(e);
-    if (code == LV_EVENT_READY || code == LV_EVENT_CANCEL) {
-        lv_obj_t *ta = lv_keyboard_get_textarea(kb);
-        if (ta) lv_obj_remove_state(ta, LV_STATE_FOCUSED);
-        lv_keyboard_set_textarea(kb, NULL);
-        lv_obj_add_flag(kb, LV_OBJ_FLAG_HIDDEN);
-    }
+    if (code == LV_EVENT_READY || code == LV_EVENT_CANCEL) field_done(lv_keyboard_get_textarea(kb), kb);
 }
 
 static void field_event(lv_event_t *e)
 {
     lv_obj_t *ta = lv_event_get_target(e);
     lv_obj_t *kb = lv_event_get_user_data(e);
+    if (lv_event_get_code(e) == LV_EVENT_DELETE) {
+        if (s_field == ta) s_field = NULL;
+        return;
+    }
     if (lv_event_get_code(e) == LV_EVENT_FOCUSED) {
         lv_keyboard_set_textarea(kb, ta);
+        s_field = ta;
+        s_field_kb = kb;
 #if !UI_HW_KEYBOARD
-        lv_obj_remove_flag(kb, LV_OBJ_FLAG_HIDDEN);
+        if (!s_hw_keyboard) lv_obj_remove_flag(kb, LV_OBJ_FLAG_HIDDEN);
 #endif
         // Once the keyboard has taken its space, bring the field into view.
         lv_obj_update_layout(lv_obj_get_screen(ta));
         lv_obj_scroll_to_view_recursive(ta, LV_ANIM_ON);
     } else if (lv_event_get_code(e) == LV_EVENT_DEFOCUSED) {
+        if (s_field == ta) s_field = NULL;
         if (lv_keyboard_get_textarea(kb) == ta) {
             lv_keyboard_set_textarea(kb, NULL);
             lv_obj_add_flag(kb, LV_OBJ_FLAG_HIDDEN);
@@ -140,6 +153,49 @@ void ui_field_attach_keyboard(lv_obj_t *ta, lv_obj_t *kb)
 {
     lv_obj_add_event_cb(ta, field_event, LV_EVENT_FOCUSED, kb);
     lv_obj_add_event_cb(ta, field_event, LV_EVENT_DEFOCUSED, kb);
+    lv_obj_add_event_cb(ta, field_event, LV_EVENT_DELETE, kb);
+}
+
+void ui_hw_keyboard_present(void)
+{
+    s_hw_keyboard = true;
+}
+
+// The field the (hidden) on-screen keyboard is bound to, as wadamesh routes
+// its T-Deck keys. Forms open on the top layer; a field left on a screen that
+// has since been replaced doesn't count.
+static lv_obj_t *focused_field(void)
+{
+    if (!s_field || !s_field_kb || !lv_obj_is_valid(s_field_kb)) return NULL;
+    lv_obj_t *ta = lv_keyboard_get_textarea(s_field_kb);
+    if (!ta || !lv_obj_is_valid(ta)) return NULL;
+    lv_obj_t *scr = lv_obj_get_screen(ta);
+    return scr == lv_screen_active() || scr == lv_layer_top() ? ta : NULL;
+}
+
+bool ui_text_field_focused(void)
+{
+    if (!s_started || !display_lock()) return false;
+    bool focused = focused_field() != NULL;
+    display_unlock();
+    return focused;
+}
+
+void ui_text_field_key(char c)
+{
+    if (!s_started || !display_lock()) return;
+    lv_obj_t *ta = focused_field();
+    if (ta) {
+        if (c == '\n') {
+            lv_obj_send_event(ta, LV_EVENT_READY, NULL);
+            field_done(ta, s_field_kb);
+        } else if (c == '\b') {
+            lv_textarea_delete_char(ta);
+        } else {
+            lv_textarea_add_char(ta, (uint32_t)c);
+        }
+    }
+    display_unlock();
 }
 
 static lv_obj_t *keyboard_create(lv_obj_t *parent)
@@ -496,4 +552,5 @@ void ui_start(void)
     onboard_set_ui_cb(onboard_changed);
     show_stage();
     display_unlock();
+    s_started = true;
 }

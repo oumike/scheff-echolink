@@ -19,6 +19,7 @@ static const char *TAG = "display";
 #define LCD_PIXEL_CLOCK_HZ 40000000
 #define LCD_DRAW_ROWS      40
 #define GT911_ADDR         0x5d
+#define GT911_ADDR_BACKUP  0x14
 #define GT911_PRODUCT_ID   0x8140
 #define GT911_STATUS       0x814e
 #define GT911_POINT_1    0x814F
@@ -48,15 +49,22 @@ static esp_err_t touch_init(void)
         .mode = GPIO_MODE_INPUT,
     };
     ESP_RETURN_ON_ERROR(gpio_config(&interrupt), TAG, "touch interrupt");
+    // The GT911 latches 0x5D or 0x14 at power-up from the level on its INT
+    // line, so either can turn up.
+    uint16_t addr = GT911_ADDR;
+    if (i2c_master_probe(board_main_i2c_bus(), GT911_ADDR, 20) != ESP_OK) {
+        addr = GT911_ADDR_BACKUP;
+        ESP_RETURN_ON_ERROR(i2c_master_probe(board_main_i2c_bus(), addr, 20), TAG, "no GT911 at 0x5D or 0x14");
+    }
     i2c_device_config_t cfg = {
         .dev_addr_length = I2C_ADDR_BIT_LEN_7,
-        .device_address = GT911_ADDR,
+        .device_address = addr,
         .scl_speed_hz = 400000,
     };
     ESP_RETURN_ON_ERROR(i2c_master_bus_add_device(board_main_i2c_bus(), &cfg, &s_touch), TAG, "GT911 add");
     char product[5] = {0};
     ESP_RETURN_ON_ERROR(gt_read(GT911_PRODUCT_ID, product, 4), TAG, "GT911 probe");
-    ESP_LOGI(TAG, "GT911 ready (product %s)", product);
+    ESP_LOGI(TAG, "GT911 ready at 0x%02x (product %s)", addr, product);
     return ESP_OK;
 }
 
@@ -156,6 +164,13 @@ esp_err_t display_init(void)
         .hres = DISPLAY_H_RES,
         .vres = DISPLAY_V_RES,
         .color_format = LV_COLOR_FORMAT_RGB565,
+        // lvgl_port_add_disp() re-applies this to the panel, so it must match
+        // the swap and mirror above or the panel falls back to portrait.
+        .rotation = {
+            .swap_xy = true,
+            .mirror_x = true,
+            .mirror_y = false,
+        },
         .flags = {
             .buff_dma = true,
             .swap_bytes = true,

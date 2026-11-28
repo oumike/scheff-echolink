@@ -47,7 +47,7 @@ enum { LV_STATE_FOCUSED = 1, LV_STATE_DISABLED = 2, LV_STATE_PRESSED = 4 };
 typedef enum {
     LV_EVENT_ALL, LV_EVENT_CLICKED, LV_EVENT_READY, LV_EVENT_CANCEL,
     LV_EVENT_FOCUSED, LV_EVENT_DEFOCUSED, LV_EVENT_VALUE_CHANGED,
-    LV_EVENT_PRESSED, LV_EVENT_RELEASED, LV_EVENT_PRESS_LOST
+    LV_EVENT_PRESSED, LV_EVENT_RELEASED, LV_EVENT_PRESS_LOST, LV_EVENT_DELETE
 } lv_event_code_t;
 
 typedef struct lv_obj_t lv_obj_t;
@@ -122,11 +122,14 @@ static lv_obj_t *host_create(lv_obj_t *parent, int kind)
 #define lv_layer_top() (&host_top)
 #define lv_screen_active() host_active
 
+static void lv_obj_send_event(lv_obj_t *o, lv_event_code_t code, void *param);
+
 static void lv_obj_delete(lv_obj_t *obj)
 {
     host_object(obj);
     assert(obj != host_active);
     while (obj->child) lv_obj_delete(obj->child);
+    lv_obj_send_event(obj, LV_EVENT_DELETE, NULL);
     if (obj->parent) {
         lv_obj_t **slot = &obj->parent->child;
         while (*slot != obj) { assert(*slot); slot = &(*slot)->next; }
@@ -245,6 +248,35 @@ static void lv_label_set_text_fmt(lv_obj_t *o, const char *fmt, ...)
 #define lv_textarea_set_text lv_label_set_text
 static const char *lv_textarea_get_text(lv_obj_t *o) { host_object(o); return o->text; }
 #define lv_label_get_text lv_textarea_get_text
+static void lv_textarea_add_char(lv_obj_t *o, uint32_t c)
+{
+    host_object(o);
+    size_t n = strlen(o->text);
+    char *text = malloc(n + 2);
+    memcpy(text, o->text, n);
+    text[n] = (char)c;
+    text[n + 1] = 0;
+    free(o->text);
+    o->text = text;
+}
+static void lv_textarea_delete_char(lv_obj_t *o)
+{
+    host_object(o);
+    size_t n = strlen(o->text);
+    if (n) o->text[n - 1] = 0;
+}
+static bool host_contains(lv_obj_t *root, const lv_obj_t *obj)
+{
+    if (root == obj) return true;
+    for (lv_obj_t *c = root ? root->child : NULL; c; c = c->next)
+        if (host_contains(c, obj)) return true;
+    return false;
+}
+// Only what is reachable from the top layer or the active screen counts.
+static bool lv_obj_is_valid(const lv_obj_t *obj)
+{
+    return obj && (host_contains(&host_top, obj) || host_contains(host_active, obj));
+}
 static void lv_keyboard_set_textarea(lv_obj_t *o, lv_obj_t *ta) { host_object(o); o->textarea = ta; }
 static lv_obj_t *lv_keyboard_get_textarea(lv_obj_t *o) { host_object(o); return o->textarea; }
 static void lv_dropdown_set_selected(lv_obj_t *o, unsigned n) { host_object(o); o->value = n; }
