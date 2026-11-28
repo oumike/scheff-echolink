@@ -206,9 +206,20 @@ Notes:
 
 ### Releases and bmorcelli's Launcher
 
-Actions → **Release** → Run workflow builds every board, tags `vX.Y.Z` (from
-`VERSION`) and publishes two images per ESP32 board (plus the CardputerZero
-`.deb`, see [CardputerZero](#cardputerzero)):
+Cut a release with `scripts/release.sh`. It asks for the version, drafts
+`RELEASE_NOTES.md` with Claude (`ANTHROPIC_API_KEY` or the `claude` CLI) from
+the changes since the last tag, lets you accept, edit or reject it, commits
+and pushes it, and dispatches Actions → **Release**. `--notes-only` just writes
+the notes; `--use-committed-notes` publishes them as they stand; `--force`
+re-cuts an existing version (the workflow's `recreate` input). The firmware
+embeds `RELEASE_NOTES.md` and shows it from the account screen (Release
+notes), so the device and the release say the same thing.
+
+The workflow runs the host tests, builds every board with the version
+(keeping each board's `firmware.elf` as a 90-day debug-symbols artifact),
+commits `VERSION`, tags `vX.Y.Z` and publishes two images per ESP32 board with
+`RELEASE_NOTES.md` as the notes. It then builds the CardputerZero `.deb` from
+the tag and attaches it (see [CardputerZero](#cardputerzero)):
 
 | Asset | Use |
 | --- | --- |

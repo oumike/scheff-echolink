@@ -18,6 +18,10 @@ on:
         description: 'Version to stamp into VERSION before building'
         type: string
         default: ''
+      skip_deb:
+        description: 'Leave out the CardputerZero .deb (release.yml builds it from the tag)'
+        type: boolean
+        default: false
 
 concurrency:
   group: build-${{ github.ref }}-${{ inputs.version || 'ci' }}
@@ -87,6 +91,16 @@ jobs:
       - name: Package
         run: python3 scripts/package-firmware.py ${{ matrix.env }} .pio/ci/${{ matrix.env }} dist
 
+      # A release's symbols, to decode its crash backtraces later.
+      - name: Keep debug symbols
+        if: inputs.version != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: debug-symbols-v${{ inputs.version }}-${{ matrix.env }}
+          path: .pio/ci/${{ matrix.env }}/firmware.elf
+          if-no-files-found: error
+          retention-days: 90
+
       - uses: actions/upload-artifact@v4
         with:
           name: firmware-${{ matrix.env }}
@@ -97,6 +111,7 @@ jobs:
   cardputer-zero:
     name: Firmware (cardputer-zero)
     needs: host-tests
+    if: ${{ !inputs.skip_deb }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
     steps:

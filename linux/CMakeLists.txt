@@ -53,16 +53,22 @@ target_link_libraries(el_compat PUBLIC Threads::Threads)
 set_source_files_properties(src/index_html.S PROPERTIES
   COMPILE_DEFINITIONS "INDEX_HTML=\"${MAIN}/web/index.html\""
   OBJECT_DEPENDS "${MAIN}/web/index.html")
+# The release notes, shown from the account screen; release_notes_md.S
+# .incbin's them.
+set_source_files_properties(src/release_notes_md.S PROPERTIES
+  COMPILE_DEFINITIONS "RELEASE_NOTES_MD=\"${REPO}/RELEASE_NOTES.md\""
+  OBJECT_DEPENDS "${REPO}/RELEASE_NOTES.md")
 
 set(PORTABLE_SOURCES
   app_main.c console_cmds.c el_directory.c el_qso.c file_store.c onboard.c
   server_list.c settings.c ui.c ui_home.c ui_chat.c ui_wifi.c ui_account.c
-  web_config.c xml.c)
+  web_config.c xml.c release_notes.c ui_notes.c)
 list(TRANSFORM PORTABLE_SOURCES PREPEND "${MAIN}/")
 
 add_executable(scheff-echolink
   ${PORTABLE_SOURCES}
   src/index_html.S
+  src/release_notes_md.S
   src/main.c
   src/board_cp0.c
   src/display_cp0.c

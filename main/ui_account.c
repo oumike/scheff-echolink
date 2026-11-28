@@ -96,6 +96,11 @@ static void web_clicked(lv_event_t *e)
     ui_web_access_show();
 }
 
+static void notes_clicked(lv_event_t *e)
+{
+    ui_release_notes_show();
+}
+
 static lv_obj_t *spacer(lv_obj_t *col)
 {
     lv_obj_t *sp = lv_obj_create(col);
@@ -140,5 +145,6 @@ void ui_account_edit(void)
     build_fields(col, kb);
     spacer(col);
     ui_button(col, LV_SYMBOL_SAVE "  Save", UI_COLOR_GO, save_clicked, NULL);
+    ui_button(col, "Release notes", UI_COLOR_PANEL, notes_clicked, NULL);
     ui_button(col, "Cancel", UI_COLOR_PANEL, cancel_clicked, NULL);
 }

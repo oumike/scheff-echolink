@@ -2,7 +2,7 @@ set(COMMON_SRCS
      "app_main.c" "net_wifi.c" "settings.c" "el_directory.c" "el_qso.c"
      "console_cmds.c" "lv_mem_psram.c" "server_list.c" "xml.c" "file_store.c"
      "ui.c" "ui_wifi.c" "ui_account.c" "ui_home.c" "ui_chat.c"
-     "onboard.c" "web_config.c")
+     "onboard.c" "web_config.c" "release_notes.c" "ui_notes.c")
 
 if(IDF_TARGET STREQUAL "esp32s3")
      # Requirements are resolved before sdkconfig is applied, so they cover
@@ -33,7 +33,7 @@ endif()
 idf_component_register(
      SRCS ${COMMON_SRCS} ${PLATFORM_SRCS}
     INCLUDE_DIRS "."
-    EMBED_TXTFILES "web/index.html"
+    EMBED_TXTFILES "web/index.html" "../RELEASE_NOTES.md"
     PRIV_REQUIRES gsm esp_driver_i2c esp_driver_i2s esp_driver_gpio
                   esp_netif esp_event esp_wifi nvs_flash console lwip esp_timer
                   esp_lcd esp_lvgl_port lvgl fatfs wear_levelling
