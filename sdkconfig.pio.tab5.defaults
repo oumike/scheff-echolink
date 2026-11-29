@@ -23,3 +23,9 @@ CONFIG_ESP_HOSTED_SDIO_RESET_ACTIVE_HIGH=y
 CONFIG_ESP_HOSTED_SDIO_CLOCK_FREQ_KHZ=10000
 CONFIG_ESP_HOSTED_SLAVE_RESET_ONLY_IF_NECESSARY=y
 CONFIG_ESP_HOSTED_HOST_RESTART_NO_COMMUNICATION_WITH_SLAVE=n
+
+# Keep internal RAM for what needs it. ESP-Hosted (this fork) takes its SDIO
+# receive buffers from internal DMA RAM only and asserts when it cannot get
+# one; on scheff-zello's Tab5 that ran short and the Wi-Fi link died. Only
+# allocations up to 4 KB stay internal, as on the ESP32-S3 boards.
+CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=4096
