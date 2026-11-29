@@ -289,6 +289,12 @@ controls, and scroll workflows that do not fit in one viewport.
   - The large button is **green** when you can talk; hold it to transmit.
   - It turns **red** while someone else is talking.
   - **Leave** disconnects and returns to Home.
+- **Screensaver (Tab5):** after 2 minutes untouched (once set up), the
+  screen shows the Scheff logo bouncing slowly round it, carrying one line of
+  status: who is talking, the QSO, or whether you're online. Audio keeps
+  playing. After 10 more minutes the screen goes dark; a tap lights it again.
+  **Double tap**, or hold a finger on it for 2 s, to get back to where you
+  were.
 
 ### Web config
 
@@ -428,7 +434,9 @@ main/
   server_list.*    known-node XML lists on the /data FAT partition
   xml.*            validated EchoLink XML parsing via Expat
   file_store.*     recoverable file replacement and complete text reads
-  ui*.c            LVGL screens: Wi-Fi setup, account, Home, Chat
+  ui*.c            LVGL screens: Wi-Fi setup, account, Home, Chat, the Tab5's screensaver
+  saver_logo.c     the screensaver's logo, made from linux/packaging/icon.svg
+                   by scripts/make_saver_logo.py
   onboard.*        onboarding state shared by the screen and the web config
   web_config.c     setup hotspot, captive DNS and HTTP API; page in web/index.html
   sdcard.*         microSD (SDMMC slot 0, 4-bit) at /sdcard

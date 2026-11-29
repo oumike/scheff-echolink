@@ -208,10 +208,25 @@ static esp_err_t backlight_init(void)
     return ledc_channel_config(&chan);
 }
 
-void display_set_brightness(uint8_t level)
+static uint8_t s_brightness;
+static bool s_dark;
+
+static void backlight_apply(uint8_t level)
 {
     ledc_set_duty(LEDC_LOW_SPEED_MODE, BL_CHANNEL, (uint32_t)level * BL_MAX_DUTY / 255);
     ledc_update_duty(LEDC_LOW_SPEED_MODE, BL_CHANNEL);
+}
+
+void display_set_brightness(uint8_t level)
+{
+    s_brightness = level;
+    if (!s_dark) backlight_apply(level);
+}
+
+void display_backlight(bool on)
+{
+    s_dark = !on;
+    backlight_apply(on ? s_brightness : 0);
 }
 
 static esp_err_t send_list(const uint8_t *p, uint32_t gap_ms)

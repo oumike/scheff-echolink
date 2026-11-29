@@ -141,6 +141,11 @@ void ui_account_destroy(void);
 void ui_web_hint_update(lv_obj_t *label);
 void ui_web_access_show(void);
 // The release notes this build embeds (RELEASE_NOTES.md), full screen.
+#if CONFIG_EL_BOARD_TAB5
+// The screensaver over everything (ui_saver.c). Started by ui_start().
+void ui_saver_init(void);
+#endif
+
 void ui_release_notes_show(void);
 void ui_chat_connect(const server_entry_t *entry);
 // The shared UI timer observes all QSO sources and updates Chat controls.

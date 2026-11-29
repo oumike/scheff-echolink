@@ -37,3 +37,8 @@ void display_unlock(void);
 
 // Panel brightness, normalized to 0-255.
 void display_set_brightness(uint8_t level);
+
+#if CONFIG_EL_BOARD_TAB5
+// Switches the backlight off, or back on at the last brightness set.
+void display_backlight(bool on);
+#endif
