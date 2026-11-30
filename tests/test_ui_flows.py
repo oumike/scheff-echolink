@@ -19,6 +19,7 @@ static net_join_result_t host_join_result = NET_JOIN_OK;
 
 const char *web_config_access_code(void) { return "89AB"; }
 void ui_release_notes_show(void) {}
+static bool crash_report_notice(char *out, size_t size) { (void)out; (void)size; return false; }
 static esp_err_t board_battery_percent(uint8_t *p) { *p = 75; return ESP_OK; }
 static void esp_restart(void) { ++host_restarts; }
 esp_err_t settings_save(void) { ++host_saves; return ESP_OK; }

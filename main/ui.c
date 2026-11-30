@@ -12,6 +12,9 @@
 #include "settings.h"
 #include "web_config.h"
 #include "ui_internal.h"
+#if !CONFIG_EL_LINUX
+#include "crash_report.h"
+#endif
 
 static const char *TAG = "ui";
 
@@ -553,6 +556,10 @@ void ui_start(void)
     show_stage();
 #if CONFIG_EL_BOARD_TAB5
     ui_saver_init();
+#endif
+#if !CONFIG_EL_LINUX
+    char notice[200];
+    if (crash_report_notice(notice, sizeof(notice))) ui_modal_message(notice, UI_COLOR_WARN, true, NULL);
 #endif
     display_unlock();
     s_started = true;

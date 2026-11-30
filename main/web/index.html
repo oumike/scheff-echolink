@@ -133,6 +133,16 @@ button.plain{background:#2a2f38}button.stop{background:var(--stop)}
   <button id="sdi" class="plain" type="button">Import from SD card</button>
   <div id="bmsg" class="msg"></div>
 </section>
+
+<section id="s-crash" hidden>
+  <h2>Crash reports</h2>
+  <p class="hint">Written after a crash, watchdog or brownout reset, to the microSD card's crash folder. Core dumps (.elf) need the matching firmware.elf to read.</p>
+  <div id="crashinfo"></div>
+  <div id="crashlist"></div>
+  <button id="crashref" class="plain" type="button">Refresh</button>
+  <button id="crashdel" class="stop" type="button">Delete all</button>
+  <div id="xmsg" class="msg"></div>
+</section>
 </div>
 </main>
 <script>
@@ -161,7 +171,7 @@ async function refresh(){
   let s;
   try{s=await api('/api/status')}catch(e){$('status').textContent='Device not reachable - it may be switching networks. Retrying…';return}
   const first=!unlocked;setUnlocked(true);
-  if(first){$('letter').value=s.favorites?'*':'A';loadServers()}
+  if(first){$('letter').value=s.favorites?'*':'A';loadServers();$('s-crash').hidden=!s.crash_reports;if(s.crash_reports)loadCrash()}
   const w=s.wifi,a=s.account;
   $('status').innerHTML=
     row('Wi-Fi',w.connected?esc(w.ssid)+' ('+esc(w.ip)+')':(w.ssid?'connecting to '+esc(w.ssid)+'…':'not set up'))+
@@ -308,6 +318,24 @@ $('sdi').onclick=async()=>{
     const done=j.settings?'Restored all settings and '+j.count+' servers from the SD card.':'Imported '+j.count+' servers from a legacy SD file; settings were unchanged.';
     msg($('bmsg'),'ok',done+(j.reconnecting?' The device is reconnecting to the restored Wi-Fi network.':''));filled=false;refresh();loadServers()}
   catch(e){msg($('bmsg'),'err',e.message)}
+};
+// ---- crash reports ----
+async function loadCrash(){
+  $('crashlist').innerHTML='<p class="hint">Loading…</p>';
+  try{const j=await api('/api/crash');
+    $('crashinfo').innerHTML=row('Last reset',esc(j.last_reset));
+    const files=j.files.sort((a,b)=>b.name.localeCompare(a.name));
+    $('crashlist').innerHTML=files.length?files.map(f=>
+      row(esc(f.name)+' <small>'+(f.size>=1024?Math.round(f.size/1024)+' KB':f.size+' bytes')+'</small>',
+        '<a href="/api/crash/file?name='+encodeURIComponent(f.name)+'" download="'+esc(f.name)+'">Download</a>')).join('')
+      :'<p class="hint">'+(j.sd?'No reports.':'No microSD card found.')+'</p>';
+  }catch(e){$('crashlist').innerHTML='<p class="hint">'+esc(e.message)+'</p>'}
+}
+$('crashref').onclick=loadCrash;
+$('crashdel').onclick=async()=>{
+  if(!confirm('Delete every crash report?'))return;
+  try{const j=await api('/api/crash/delete',{});msg($('xmsg'),'ok','Deleted '+j.deleted+' file'+(j.deleted===1?'':'s')+'.');loadCrash()}
+  catch(e){msg($('xmsg'),'err',e.message)}
 };
 refresh();setInterval(()=>{if(unlocked)refresh()},2000);
 </script>

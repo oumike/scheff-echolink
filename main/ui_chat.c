@@ -7,6 +7,7 @@
 #include <strings.h>
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "esp_log.h"
 #include "lwip/inet.h"
 #include "lwip/netdb.h"
 #include "audio.h"
@@ -40,6 +41,8 @@ static uint32_t s_peer_ip;
 static bool s_disconnected;
 
 static void chat_show(void);
+
+static const char *TAG = "chat";
 
 // ---- connecting ------------------------------------------------------------
 
@@ -106,6 +109,7 @@ static void connect_worker(void *arg)
         connect_fail(err);
         return;
     }
+    ESP_LOGI(TAG, "connecting to %s (%s)", s_target.call, target);
     esp_err_t e = el_qso_connect(target);
     if (e != ESP_OK) {
         connect_fail(e == ESP_ERR_INVALID_STATE ? "Already in a QSO. Leave it first." : "Couldn't start the connection.");
@@ -118,6 +122,9 @@ static void connect_worker(void *arg)
         vTaskDelay(pdMS_TO_TICKS(200));
         el_qso_get_status(&st);
     } while (st.state == QSO_CONNECTING && (int32_t)(deadline - xTaskGetTickCount()) > 0);
+    ESP_LOGI(TAG, "connect to %s: %s%s%s", s_target.call,
+             st.state == QSO_CONNECTED ? "connected" : st.state == QSO_CONNECTING ? "no answer" : "ended",
+             st.end_reason[0] ? ", " : "", st.end_reason);
 
     if (st.state == QSO_CONNECTED) {
         char msg[64];

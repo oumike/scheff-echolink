@@ -3,8 +3,9 @@ name: Release
 # Cuts a release: builds every board with the new version (after the host
 # tests), commits VERSION, tags vX.Y.Z, publishes the images with
 # RELEASE_NOTES.md as the notes, then builds the CardputerZero .deb from the
-# tag and attaches it. LauncherHub (bmorcelli's Launcher) lists the -app.bin
-# assets from the latest release.
+# tag and attaches it. LauncherHub (bmorcelli's Launcher) should list the full
+# images, not the -app.bin: only the full image's partition table tells
+# Launcher to create the storage partition the server lists live on.
 #
 # Manual only. Start it with ./scripts/release.sh, which writes the notes,
 # has you review them, commits them and dispatches this with the version. The

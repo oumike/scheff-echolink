@@ -7,6 +7,9 @@
 #include "audio.h"
 #include "board.h"
 #include "console_cmds.h"
+#if !CONFIG_EL_LINUX
+#include "crash_report.h"
+#endif
 #include "display.h"
 #include "el_directory.h"
 #include "el_qso.h"
@@ -21,6 +24,9 @@ static const char *TAG = "main";
 
 void app_main(void)
 {
+#if !CONFIG_EL_LINUX
+    crash_report_init();
+#endif
     ESP_ERROR_CHECK(settings_load());
     ESP_ERROR_CHECK(board_init());
 
@@ -35,6 +41,11 @@ void app_main(void)
     audio_set_mic_gain(g_settings.mic_gain);
 
     ESP_ERROR_CHECK(net_wifi_init());
+#if !CONFIG_EL_LINUX
+    // After Wi-Fi: on the T-Display-P4 the card shares the SDMMC host with
+    // the Wi-Fi coprocessor.
+    crash_report_start();
+#endif
 #if !CONFIG_EL_LINUX
     if (g_settings.wifi_ssid[0]) {
         net_wifi_connect(g_settings.wifi_ssid, g_settings.wifi_pass);

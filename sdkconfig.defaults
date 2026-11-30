@@ -42,3 +42,8 @@ CONFIG_FATFS_LFN_HEAP=y
 
 # Web config: phones' captive-portal probes send long headers.
 CONFIG_HTTPD_MAX_REQ_HDR_LEN=1024
+
+# Crash reports (main/crash_report.c): a panic saves an ELF core dump to the
+# coredump partition, and the next boot copies it to the microSD card.
+CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH=y
+CONFIG_ESP_COREDUMP_DATA_FORMAT_ELF=y

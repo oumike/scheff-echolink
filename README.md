@@ -223,8 +223,8 @@ the tag and attaches it (see [CardputerZero](#cardputerzero)):
 
 | Asset | Use |
 | --- | --- |
-| `scheff-echolink-<board>-vX.Y.Z.bin` | Full image for `esptool.py write_flash 0x0` |
-| `scheff-echolink-<board>-vX.Y.Z-app.bin` | App only (`0x10000`), for [bmorcelli's Launcher](https://github.com/bmorcelli/Launcher) |
+| `scheff-echolink-<board>-vX.Y.Z.bin` | Full image for `esptool.py write_flash 0x0`, and the one to install with [bmorcelli's Launcher](https://github.com/bmorcelli/Launcher) |
+| `scheff-echolink-<board>-vX.Y.Z-app.bin` | App only (`0x10000`) |
 
 Launcher lists firmware per board from LauncherHub. Every board here has a
 Launcher build:
@@ -236,11 +236,16 @@ Launcher build:
 | `tdeck-plus` | `t-deck` |
 | `wio-tracker-l2` | `seeedstudio_wio_tracker_l2` |
 
-Under Launcher the device runs Launcher's partition table, which has no
-`storage` partition. The server lists then live on the microSD card in
-`/sdcard/echolink/`; without a card they are rebuilt from the directory after
-each boot, and edits and favorites aren't kept. Settings stay in NVS, which
-Launcher shares.
+Under Launcher the device runs Launcher's partition table. Launcher adds the
+4 MB `storage` FAT partition only when it installs the full image (from the SD
+card or from a LauncherHub entry that indexes the full image), because only
+the full image carries our partition table. Installed from the `-app.bin`
+there is no `storage`: the server lists then live on the microSD card in
+`/sdcard/echolink/`, and without a card they are rebuilt from the directory
+after each boot, and edits and favorites aren't kept. Settings stay in NVS,
+which Launcher shares. Launcher's own `coredump` partition (64 KB) is smaller
+than ours, so a crash under Launcher may leave only the crash report's log,
+without the `.elf` core dump.
 
 On an aarch64 Linux host, Espressif doesn't ship a ninja binary. Run
 `pip install ninja` inside the IDF Python env.
@@ -366,6 +371,23 @@ Each node is an element like
 `ip` is the address last seen in the directory. EchoLink addresses change, so
 connecting still looks the station up in the live directory, unless the entry
 has a fixed `host`.
+
+### Crash reports
+
+ESP32 builds only. Every log line is also kept in a RAM ring buffer that
+survives a panic or watchdog reset. After a crash, watchdog or brownout reset
+the device says so on screen, and the next boot writes to the microSD card's
+`crash/` folder:
+
+- `NNNN-crash.txt`: reset reason, firmware and ELF SHA256, panic reason,
+  crashed task and backtrace/registers, and the log leading up to the reset
+- `NNNN-core.elf`: the raw core dump from the 256 KB `coredump` partition,
+  decoded against the matching build's `firmware.elf` with
+  `esp-coredump info_corefile -c NNNN-core.elf firmware.elf`
+
+The web config's **Crash reports** section lists, downloads and deletes them.
+With no card in, the core dump stays in flash until the `crash` console
+command or the next boot with a card saves it. `crash test` crashes on purpose.
 
 ## Serial console
 

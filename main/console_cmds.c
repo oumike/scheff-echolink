@@ -12,6 +12,9 @@
 #include "el_qso.h"
 #include "net_wifi.h"
 #include "settings.h"
+#if !CONFIG_EL_LINUX
+#include "crash_report.h"
+#endif
 #if CONFIG_EL_USB_AUDIO
 #include "usb_audio.h"
 #endif
@@ -158,6 +161,19 @@ static int cmd_loopback(int argc, char **argv)
     return 0;
 }
 
+#if !CONFIG_EL_LINUX
+static int cmd_crash(int argc, char **argv)
+{
+    if (argc >= 2 && !strcmp(argv[1], "test")) {
+        printf("Crashing on purpose; a report goes to the microSD card after the reboot.\n");
+        fflush(stdout);
+        abort();
+    }
+    crash_report_print_status();
+    return 0;
+}
+#endif
+
 static void reg(const char *cmd, const char *help, const char *hint, esp_console_cmd_func_t fn)
 {
     const esp_console_cmd_t c = {.command = cmd, .help = help, .hint = hint, .func = fn};
@@ -203,6 +219,9 @@ void console_start(void)
     reg("ptt", "Toggle transmit (or hold " BOARD_PTT_HINT ")", "[on|off]", cmd_ptt);
     reg("chat", "Send a chat message", "<text>", cmd_chat);
     reg("loopback", "Mic to speaker loopback test", "[on|off]", cmd_loopback);
+#if !CONFIG_EL_LINUX
+    reg("crash", "Show the last reset and crash reports; 'crash test' crashes on purpose", "[test]", cmd_crash);
+#endif
 
     ESP_ERROR_CHECK(esp_console_start_repl(repl));
 }
