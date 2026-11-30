@@ -1,5 +1,5 @@
 ### New
-- Tab5: a screensaver. After 2 minutes untouched the screen shows the Scheff logo bouncing round it, with one line of status: who is talking, the station you're connected to, or whether you're online. Audio keeps playing. After 10 more minutes the screen goes dark, and a tap lights it again. Double tap, or hold a finger on it for 2 seconds, to get back to where you were.
+- Crash reports (T-Deck Plus, Tab5, T-Display-P4, Wio Tracker L2). If the device restarts after a crash, it now says so on screen, and saves a report to the microSD card's `crash` folder. The web config's new Crash reports section lists the reports and downloads them. If something goes wrong, please send us these files.
 
-### Fixed
-- Tab5: the Wi-Fi link is less likely to run out of memory, which could restart the device.
+### Changed
+- bmorcelli's Launcher: install the full image (`scheff-echolink-<board>-vX.Y.Z.bin`), not the `-app.bin`. Only the full image makes Launcher create the storage space for the server list, so favorites and edits are kept even without a microSD card.
