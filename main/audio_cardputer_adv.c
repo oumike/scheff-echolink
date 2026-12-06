@@ -14,7 +14,8 @@
 
 static const char *TAG = "audio";
 
-#define PLAY_BUF_BYTES   (AUDIO_RATE * sizeof(int16_t))
+// Half a second: internal RAM is short with no PSRAM.
+#define PLAY_BUF_BYTES   (AUDIO_RATE / 2 * sizeof(int16_t))
 #define PLAY_START_BYTES (3 * 4 * AUDIO_FRAME * sizeof(int16_t))
 
 // One ES8311 for both the speaker (through an NS4150B amplifier that is always

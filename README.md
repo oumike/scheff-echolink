@@ -101,11 +101,13 @@ checked on a device yet.
 
 The ESP32-S3FN8 has **8 MB flash and no PSRAM**, so everything shares the
 S3's internal RAM and the build uses `partitions_8mb.csv` (see
-[Partition table](#partition-table)). To fit, the directory keeps at most
-1024 stations in a compact table (conferences, links and repeaters first)
-and looks any other station up by reading the directory again; the server
-list holds at most 200 nodes, and the letter lists show at most 100. TLS
-frees its buffers between records.
+[Partition table](#partition-table)). To fit, the EchoLink station list
+(some 6,500 stations) isn't held in RAM: it is written as it downloads to
+`echolink/stations.bin` on the microSD card, or to the `storage` partition
+without one, and looking a station up reads through that file. The list is
+refreshed every 15 minutes on a card and hourly on the partition, to spare
+the flash. The server list holds at most 200 nodes, the letter lists show at
+most 100, and TLS frees its buffers between records.
 
 Keys follow the CardputerZero: the arrows are fn+; . , / (and plain ; . , /
 when no text field has focus), **`** is Back (fn+` types it, shift+` gives
@@ -321,7 +323,7 @@ workflows that do not fit in one viewport.
   saving changes. A successful join saves the network and restarts the device.
   - **Search** by callsign, description or node number, or pick a letter
     (A-Z, 0-9) to list the known nodes starting with it. **`*`** lists your
-    favorites; Home opens on it when you have some. Lists show 20 per page.
+    favorites; Home opens on it when you have some. Lists show 20 per page (8 on the Cardputer-Adv).
   - **Tap** a node to connect to it.
   - Tap a node's **gear** (on the right) for a menu: **Edit** it, or
     **Favorite** / **Unfavorite** it. Favorites show in gold.

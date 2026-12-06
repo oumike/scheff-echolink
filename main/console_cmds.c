@@ -5,6 +5,7 @@
 #include <string.h>
 #include <strings.h>
 #include "esp_console.h"
+#include "esp_heap_caps.h"
 #include "lwip/inet.h"
 #include "audio.h"
 #include "board.h"
@@ -54,6 +55,10 @@ static int cmd_status(int argc, char **argv)
     printf("USB headset: mic %s, earphones %s\n", usb_audio_mic_ready() ? "in use" : "none",
            usb_audio_speaker_ready() ? "in use" : "none");
 #endif
+    printf("Internal RAM: %u free, %u largest block, %u lowest\n",
+           (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
+           (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL),
+           (unsigned)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL));
     return 0;
 }
 

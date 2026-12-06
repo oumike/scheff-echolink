@@ -106,10 +106,8 @@ int main(void) {
 """
         run_c(code)
 
-    def test_low_memory_directory_keeps_capped_records_and_finds_any_station(self):
+    def test_low_memory_directory_writes_station_file_and_snapshot(self):
         text = source("main/el_directory.c")
-        rec = text[text.index("typedef struct {\n    char call[16];\n    uint32_t node : 31;"):]
-        rec = rec[: rec.index("#endif")]
         state = text[text.index("typedef enum { P_HEADER"): text.index("// Both guarded by s_io_lock.")]
         code = COMMON + header("main/el_directory.h") + r"""
 typedef enum { SERVER_CONFERENCE, SERVER_LINK, SERVER_REPEATER, SERVER_OTHER } server_type_t;
@@ -119,9 +117,8 @@ static server_type_t server_list_type(const char *call) {
     if (n > 2 && call[n - 2] == '-') return call[n - 1] == 'L' ? SERVER_LINK : SERVER_REPEATER;
     return SERVER_OTHER;
 }
-#define DIR_MAX 2
 #define SERVER_LIST_MAX 1
-""" + rec + state
+""" + state
         for signature in ("static bool is_digits(", "static bool call_eq(", "static void parse_data(",
                           "static void keep_snapshot(", "static void station_done(", "static void parse_line("):
             code += function("main/el_directory.c", signature)
@@ -138,26 +135,26 @@ static dir_parse_t feed(dir_parse_t ps) {
     return ps;
 }
 int main(void) {
-    dir_rec_t list[DIR_MAX];
     el_station_t snap[SERVER_LIST_MAX];
-    dir_parse_t ps = feed((dir_parse_t){.list = list, .snap = snap});
-    assert(ps.state == P_DONE && ps.total == 4 && ps.n == 2);
-    assert(!strcmp(list[0].call, "W1AW-R") && list[0].node == 10 && !list[0].busy);
-    assert(!strcmp(list[1].call, "LINK-L") && list[1].busy && list[1].ip == inet_addr("192.0.2.2"));
+    FILE *f = tmpfile();
+    dir_parse_t ps = feed((dir_parse_t){.out = f, .snap = snap});
+    assert(ps.state == P_DONE && ps.total == 4 && !ps.write_failed);
     // The one snapshot slot goes to the conference.
     assert(ps.snap_n == 1 && !strcmp(snap[0].call, "*CONF*") && !strcmp(snap[0].desc, "Conference"));
 
-    ps = feed((dir_parse_t){.want_call = "n0call"});
-    assert(ps.hit && ps.found.node == 13 && !strcmp(ps.found.desc, "Person"));
-    ps = feed((dir_parse_t){.want_node = 12});
-    assert(ps.hit && !strcmp(ps.found.call, "*CONF*"));
-    ps = feed((dir_parse_t){.want_ip = inet_addr("192.0.2.4")});
-    assert(ps.hit && !strcmp(ps.found.call, "N0CALL"));
-    ps = feed((dir_parse_t){.want_call = "NOBODY"});
-    assert(!ps.hit && ps.state == P_DONE);
+    el_station_t recs[5];
+    rewind(f);
+    assert(fread(recs, sizeof(recs[0]), 5, f) == 4);
+    assert(!strcmp(recs[0].call, "W1AW-R") && recs[0].node == 10 && !recs[0].busy &&
+           !strcmp(recs[0].time, "12:34"));
+    assert(!strcmp(recs[1].call, "LINK-L") && recs[1].busy && recs[1].ip == inet_addr("192.0.2.2"));
+    assert(call_eq(recs[2].call, "conf") && recs[3].node == 13 && !strcmp(recs[3].desc, "Person"));
+    fclose(f);
 
     lines[1] = "x";
-    assert(feed((dir_parse_t){.list = list}).state == P_FAILED);
+    f = tmpfile();
+    assert(feed((dir_parse_t){.out = f}).state == P_FAILED);
+    fclose(f);
     return 0;
 }
 """

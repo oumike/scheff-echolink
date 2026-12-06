@@ -6,8 +6,10 @@
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#include <sys/stat.h>
 #include <sys/time.h>
 #include <time.h>
+#include <unistd.h>
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
@@ -18,6 +20,7 @@
 #include "lwip/sockets.h"
 #include "mem_caps.h"
 #include "net_wifi.h"
+#include "sdcard.h"
 #include "server_list.h"
 #include "settings.h"
 
@@ -30,38 +33,31 @@ static const char *TAG = "el_dir";
 #define LIST_MAX_BYTES    (2 * 1024 * 1024)
 
 #if EL_LOW_MEMORY
-// No PSRAM: the list (some 6,500 stations, 400 KB of text) can't be held, so
-// it is parsed as it arrives into compact records, at most DIR_MAX of them.
-// el_dir_lookup() finds a station past those by reading the list again, an
-// unknown incoming caller is looked up in the background (it keeps calling),
-// and both are remembered in a small cache of full records.
-#define DIR_MAX     1024
-#define CACHE_MAX   8
-#define MISS_HOLD_MS (60 * 1000)
-
-typedef struct {
-    char call[16];
-    uint32_t node : 31;
-    uint32_t busy : 1;
-    uint32_t ip;
-} dir_rec_t;
+// No PSRAM: the list (some 6,500 stations) doesn't fit in RAM, so it is parsed
+// as it arrives into a file of el_station_t records, on the microSD card if
+// there is one or the "storage" partition, and lookups read through the file.
+// The partition is flash, so it is rewritten less often.
+#define STATIONS_SD      SDCARD_MOUNT "/echolink/stations.bin"
+#define STATIONS_FLASH   "/data/stations.bin"
+#define FLASH_REFRESH_MS (60 * 60 * 1000)
+#define CACHE_MAX        8
+#define MISS_HOLD_MS     (60 * 1000)
 #endif
 
 static SemaphoreHandle_t s_lock;       // guards the station list
 static SemaphoreHandle_t s_io_lock;    // one directory transaction at a time
 static TaskHandle_t s_task;
 #if EL_LOW_MEMORY
-static dir_rec_t *s_list;
-static size_t s_total;                 // stations in the directory
+static const char *s_file;             // the station file, once written
+static size_t s_total;                 // records in it
 static el_station_t s_cache[CACHE_MAX];
 static size_t s_cache_n, s_cache_next;
-static volatile uint32_t s_scan_ip;    // an incoming caller to look up
 static uint32_t s_miss_ip;
 static TickType_t s_miss_at;
 #else
 static el_station_t *s_list;
-#endif
 static size_t s_count;
+#endif
 static volatile el_dir_status_t s_want = EL_DIR_ONLINE;
 static volatile el_dir_status_t s_status = EL_DIR_OFFLINE;
 static volatile bool s_logged_in;
@@ -320,16 +316,11 @@ typedef struct {
     char id[12];
     char line[160];
     size_t len;
-    // A fetch: the new table, and nodes for the server list's first snapshot.
-    dir_rec_t *list;
-    size_t n, total;
-    el_station_t *snap;
+    FILE *out;
+    size_t total;
+    bool write_failed;
+    el_station_t *snap;  // nodes for the server list's snapshot
     size_t snap_n;
-    // A lookup: the station wanted, by callsign, node or address.
-    const char *want_call;
-    uint32_t want_node, want_ip;
-    el_station_t found;
-    bool hit;
 } dir_parse_t;
 
 // Both guarded by s_io_lock.
@@ -366,26 +357,9 @@ static void station_done(dir_parse_t *ps, const char *ip)
     parse_data(&st, ps->data);
     st.node = strtoul(ps->id, NULL, 10);
     st.ip = inet_addr(ip);
-
-    if (ps->list) {
-        ps->total++;
-        if (ps->n < DIR_MAX) {
-            dir_rec_t *r = &ps->list[ps->n++];
-            strlcpy(r->call, st.call, sizeof(r->call));
-            r->node = st.node;
-            r->busy = st.busy;
-            r->ip = st.ip;
-        }
-        if (ps->snap) keep_snapshot(ps, &st);
-    } else if (!ps->hit) {
-        bool match = ps->want_call ? call_eq(st.call, ps->want_call)
-                     : ps->want_node ? st.node == ps->want_node
-                                     : st.ip == ps->want_ip;
-        if (match) {
-            ps->found = st;
-            ps->hit = true;
-        }
-    }
+    if (fwrite(&st, sizeof(st), 1, ps->out) != 1) ps->write_failed = true;
+    ps->total++;
+    if (ps->snap) keep_snapshot(ps, &st);
 }
 
 static void parse_line(dir_parse_t *ps, char *line)
@@ -419,8 +393,8 @@ static void parse_line(dir_parse_t *ps, char *line)
     }
 }
 
-// Reads the list from the directory into `ps`, which says what to keep.
-// Returns whether it arrived whole, or (looking up) the station was found.
+// Reads the list from the directory into `ps`. Returns whether it arrived
+// whole.
 static bool read_list(dir_parse_t *ps)
 {
     ps->state = P_HEADER;
@@ -429,7 +403,7 @@ static bool read_list(dir_parse_t *ps)
     int fd = dir_connect();
     if (fd < 0) return false;
     if (send_all(fd, "s", 1)) {
-        while (ps->state < P_DONE && !ps->hit) {
+        while (ps->state < P_DONE && !ps->write_failed) {
             int got = recv(fd, s_rx, sizeof(s_rx), 0);
             if (got <= 0) break;
             for (int i = 0; i < got && ps->state < P_DONE; i++) {
@@ -448,79 +422,130 @@ static bool read_list(dir_parse_t *ps)
         }
     }
     close(fd);
-    return ps->hit || ps->state == P_DONE;
+    return ps->state == P_DONE && !ps->write_failed;
+}
+
+// The card if it's in, else the partition.
+static const char *stations_path(void)
+{
+    if (sdcard_mounted()) {
+        mkdir(SDCARD_MOUNT "/echolink", 0775);
+        return STATIONS_SD;
+    }
+    return STATIONS_FLASH;
+}
+
+static size_t file_records(const char *path)
+{
+    struct stat sb;
+    return stat(path, &sb) == 0 ? (size_t)sb.st_size / sizeof(el_station_t) : 0;
+}
+
+// A station file left by an earlier boot.
+static void stations_open_existing(void)
+{
+    const char *paths[] = {STATIONS_SD, STATIONS_FLASH};
+    for (size_t i = 0; i < 2 && !s_file; i++) {
+        size_t n = file_records(paths[i]);
+        if (n) {
+            s_file = paths[i];
+            s_total = n;
+            ESP_LOGI(TAG, "station list: %u entries in %s", (unsigned)n, s_file);
+        }
+    }
 }
 
 esp_err_t el_dir_fetch_list(void)
 {
-    dir_parse_t *ps = &s_parse;
-    dir_rec_t *list = heap_caps_malloc(DIR_MAX * sizeof(*list), MALLOC_CAP_LARGE);
+    const char *path = stations_path();
+    char tmp[48];
+    snprintf(tmp, sizeof(tmp), "%s.new", path);
+    FILE *out = fopen(tmp, "wb");
+    if (!out) {
+        ESP_LOGE(TAG, "can't write %s", tmp);
+        return ESP_FAIL;
+    }
+    char *wbuf = malloc(2048);
+    if (wbuf) setvbuf(out, wbuf, _IOFBF, 2048);
     el_station_t *snap = server_list_wants_directory()
                              ? heap_caps_malloc(SERVER_LIST_MAX * sizeof(*snap), MALLOC_CAP_LARGE)
                              : NULL;
-    if (!list) {
-        free(snap);
-        return ESP_ERR_NO_MEM;
-    }
 
+    dir_parse_t *ps = &s_parse;
     xSemaphoreTake(s_io_lock, portMAX_DELAY);
     memset(ps, 0, sizeof(*ps));
-    ps->list = list;
+    ps->out = out;
     ps->snap = snap;
     bool ok = read_list(ps);
-    size_t n = ps->n, total = ps->total, snap_n = ps->snap_n;
-    ps->list = NULL;
+    size_t total = ps->total, snap_n = ps->snap_n;
+    ps->out = NULL;
     ps->snap = NULL;
     xSemaphoreGive(s_io_lock);
 
-    if (!ok || !n) {
-        free(list);
+    ok = fclose(out) == 0 && ok && total;
+    free(wbuf);
+    if (!ok) {
+        unlink(tmp);
         free(snap);
         ESP_LOGE(TAG, "station list fetch failed");
         return ESP_FAIL;
     }
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    unlink(path);
+    if (rename(tmp, path) == 0) {
+        // A list on the other medium is now stale.
+        if (s_file && strcmp(s_file, path)) unlink(s_file);
+        s_file = path;
+        s_total = total;
+        s_cache_n = s_cache_next = 0;
+    } else {
+        ok = false;
+    }
+    xSemaphoreGive(s_lock);
     if (snap) {
-        server_list_on_directory(snap, snap_n);
+        if (ok) server_list_on_directory(snap, snap_n);
         free(snap);
     }
-    // Most of the list is spare when the directory is quiet.
-    dir_rec_t *fit = n < DIR_MAX ? heap_caps_realloc(list, n * sizeof(*list), MALLOC_CAP_LARGE) : NULL;
-    if (fit) list = fit;
-
-    xSemaphoreTake(s_lock, portMAX_DELAY);
-    free(s_list);
-    s_list = list;
-    s_count = n;
-    s_total = total;
-    xSemaphoreGive(s_lock);
-    ESP_LOGI(TAG, "station list: %u entries, %u kept", (unsigned)total, (unsigned)n);
+    if (!ok) {
+        ESP_LOGE(TAG, "can't replace %s", path);
+        return ESP_FAIL;
+    }
+    ESP_LOGI(TAG, "station list: %u entries in %s", (unsigned)total, path);
     return ESP_OK;
 }
 
 static void cache_put(const el_station_t *st)
 {
-    xSemaphoreTake(s_lock, portMAX_DELAY);
     s_cache[s_cache_next] = *st;
     s_cache_next = (s_cache_next + 1) % CACHE_MAX;
     if (s_cache_n < CACHE_MAX) s_cache_n++;
-    xSemaphoreGive(s_lock);
 }
 
-// Reads the whole list again for one station; see DIR_MAX.
-static bool scan(const char *call, uint32_t node, uint32_t ip, el_station_t *out)
+typedef bool (*station_match_t)(const el_station_t *st, const void *ctx);
+
+// Reads the station file, calling `match` on each record until it returns
+// true. Holds s_lock, so the file isn't replaced underneath.
+static bool file_scan(station_match_t match, const void *ctx, el_station_t *out)
 {
-    dir_parse_t *ps = &s_parse;
-    xSemaphoreTake(s_io_lock, portMAX_DELAY);
-    memset(ps, 0, sizeof(*ps));
-    ps->want_call = call;
-    ps->want_node = node;
-    ps->want_ip = ip;
-    read_list(ps);
-    bool hit = ps->hit;
-    if (hit) *out = ps->found;
-    xSemaphoreGive(s_io_lock);
-    if (hit) cache_put(out);
-    return hit;
+    el_station_t chunk[8];
+    bool found = false;
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    FILE *f = s_file ? fopen(s_file, "rb") : NULL;
+    if (f) {
+        size_t n;
+        while (!found && (n = fread(chunk, sizeof(chunk[0]), 8, f)) > 0) {
+            for (size_t i = 0; i < n && !found; i++) {
+                if (match(&chunk[i], ctx)) {
+                    if (out) *out = chunk[i];
+                    found = true;
+                }
+            }
+        }
+        fclose(f);
+    }
+    if (found && out) cache_put(out);
+    xSemaphoreGive(s_lock);
+    return found;
 }
 #endif
 
@@ -532,17 +557,6 @@ static void dir_task(void *arg)
     for (;;) {
         ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(5000));
         if (!net_wifi_has_ip()) continue;
-#if EL_LOW_MEMORY
-        uint32_t scan_ip = s_scan_ip;
-        if (scan_ip) {
-            el_station_t st;
-            if (!scan(NULL, 0, scan_ip, &st)) {
-                s_miss_ip = scan_ip;
-                s_miss_at = xTaskGetTickCount();
-            }
-            s_scan_ip = 0;
-        }
-#endif
 
         TickType_t now = xTaskGetTickCount();
         bool relogin = s_relogin;
@@ -555,9 +569,17 @@ static void dir_task(void *arg)
             next_login = xTaskGetTickCount() + pdMS_TO_TICKS(retry ? 60 * 1000 : REFRESH_MS);
             if (retry && want != EL_DIR_OFFLINE) continue;
         }
+#if EL_LOW_MEMORY
+        if (s_logged_in && (int32_t)(now - next_list) >= 0) {
+            bool ok = el_dir_fetch_list() == ESP_OK;
+            uint32_t every = s_file && !strcmp(s_file, STATIONS_FLASH) ? FLASH_REFRESH_MS : LIST_REFRESH_MS;
+            next_list = now + pdMS_TO_TICKS(ok ? every : 60 * 1000);
+        }
+#else
         if (s_logged_in && (!s_count || (int32_t)(now - next_list) >= 0)) {
             next_list = now + pdMS_TO_TICKS(el_dir_fetch_list() == ESP_OK ? LIST_REFRESH_MS : 60 * 1000);
         }
+#endif
     }
 }
 
@@ -565,7 +587,10 @@ void el_dir_start(void)
 {
     s_lock = xSemaphoreCreateMutex();
     s_io_lock = xSemaphoreCreateMutex();
-    // Roomy: the first list also writes the server snapshot (stdio + FAT).
+#if EL_LOW_MEMORY
+    stations_open_existing();
+#endif
+    // Roomy: the list also writes the server snapshot (stdio + FAT).
     xTaskCreate(dir_task, "el_dir", 10240, NULL, 5, &s_task);
 }
 
@@ -602,87 +627,85 @@ size_t el_dir_count(void)
 }
 
 #if EL_LOW_MEMORY
-static void from_rec(const dir_rec_t *r, el_station_t *out)
+typedef struct {
+    const char *call;
+    uint32_t node;
+} station_query_t;
+
+static bool match_query(const el_station_t *st, const void *ctx)
 {
-    memset(out, 0, sizeof(*out));
-    strlcpy(out->call, r->call, sizeof(out->call));
-    out->node = r->node;
-    out->busy = r->busy;
-    out->ip = r->ip;
+    const station_query_t *q = ctx;
+    return q->call ? call_eq(st->call, q->call) : st->node == q->node;
+}
+
+static bool match_ip(const el_station_t *st, const void *ctx)
+{
+    return st->ip == *(const uint32_t *)ctx;
 }
 
 bool el_dir_find(const char *query, el_station_t *out)
 {
-    bool by_node = is_digits(query);
-    uint32_t node = by_node ? strtoul(query, NULL, 10) : 0;
-    bool found = false;
+    station_query_t q = {0};
+    if (is_digits(query)) q.node = strtoul(query, NULL, 10);
+    else q.call = query;
     xSemaphoreTake(s_lock, portMAX_DELAY);
-    // The cache first: its records are whole.
-    for (size_t i = 0; i < s_cache_n && !found; i++) {
-        if (by_node ? s_cache[i].node == node : call_eq(s_cache[i].call, query)) {
+    for (size_t i = 0; i < s_cache_n; i++) {
+        if (match_query(&s_cache[i], &q)) {
             *out = s_cache[i];
-            found = true;
-        }
-    }
-    for (size_t i = 0; i < s_count && !found; i++) {
-        if (by_node ? s_list[i].node == node : call_eq(s_list[i].call, query)) {
-            from_rec(&s_list[i], out);
-            found = true;
+            xSemaphoreGive(s_lock);
+            return true;
         }
     }
     xSemaphoreGive(s_lock);
-    return found;
+    return file_scan(match_query, &q, out);
 }
 
 bool el_dir_find_ip(uint32_t ip, el_station_t *out)
 {
-    bool found = false, partial;
     xSemaphoreTake(s_lock, portMAX_DELAY);
-    for (size_t i = 0; i < s_cache_n && !found; i++) {
+    for (size_t i = 0; i < s_cache_n; i++) {
         if (s_cache[i].ip == ip) {
             *out = s_cache[i];
-            found = true;
+            xSemaphoreGive(s_lock);
+            return true;
         }
     }
-    for (size_t i = 0; i < s_count && !found; i++) {
-        if (s_list[i].ip == ip) {
-            from_rec(&s_list[i], out);
-            found = true;
-        }
-    }
-    partial = s_total > s_count;
+    // An unknown caller keeps calling: don't read the file for it every time.
+    bool held = ip == s_miss_ip && xTaskGetTickCount() - s_miss_at < pdMS_TO_TICKS(MISS_HOLD_MS);
     xSemaphoreGive(s_lock);
-    // Not kept: look it up in the background, without asking again for an
-    // address just found missing.
-    if (!found && partial && s_task && !s_scan_ip &&
-        (ip != s_miss_ip || xTaskGetTickCount() - s_miss_at > pdMS_TO_TICKS(MISS_HOLD_MS))) {
-        s_scan_ip = ip;
-        xTaskNotifyGive(s_task);
-    }
-    return found;
+    if (held) return false;
+    if (file_scan(match_ip, &ip, out)) return true;
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    s_miss_ip = ip;
+    s_miss_at = xTaskGetTickCount();
+    xSemaphoreGive(s_lock);
+    return false;
 }
 
 bool el_dir_lookup(const char *query, el_station_t *out)
 {
-    if (el_dir_find(query, out)) return true;
-    if (s_total <= s_count) return false;
-    bool by_node = is_digits(query);
-    return scan(by_node ? NULL : query, by_node ? strtoul(query, NULL, 10) : 0, 0, out);
+    return el_dir_find(query, out);
+}
+
+typedef struct {
+    const char *filter;
+    int max, shown;
+} print_ctx_t;
+
+static bool print_match(const el_station_t *st, const void *ctx)
+{
+    print_ctx_t *p = (print_ctx_t *)ctx;
+    if (p->filter && *p->filter && !strcasestr(st->call, p->filter) && !strcasestr(st->desc, p->filter)) return false;
+    printf("%7lu  %-12s %-4s %-5s  %s\n", (unsigned long)st->node, st->call, st->busy ? "BUSY" : "ON", st->time,
+           st->desc);
+    return ++p->shown >= p->max;
 }
 
 void el_dir_print(const char *filter, int max)
 {
-    int shown = 0;
-    xSemaphoreTake(s_lock, portMAX_DELAY);
-    for (size_t i = 0; i < s_count && shown < max; i++) {
-        const dir_rec_t *r = &s_list[i];
-        if (filter && *filter && !strcasestr(r->call, filter)) continue;
-        printf("%7lu  %-12s %s\n", (unsigned long)r->node, r->call, r->busy ? "BUSY" : "ON");
-        shown++;
-    }
-    size_t kept = s_count, total = s_total;
-    xSemaphoreGive(s_lock);
-    printf("(%d shown, %u of %u in directory kept)\n", shown, (unsigned)kept, (unsigned)total);
+    print_ctx_t p = {.filter = filter, .max = max > 0 ? max : 1};
+    file_scan(print_match, &p, NULL);
+    printf("(%d shown, %u in directory)\n", p.shown, (unsigned)s_total);
 }
 #else
 bool el_dir_find(const char *query, el_station_t *out)

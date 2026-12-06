@@ -20,10 +20,12 @@
 #if EL_LOW_MEMORY
 // No PSRAM: a bucket copy that big would not fit in internal RAM.
 #define BUCKET_MAX    100
+// Each row is about eight LVGL objects on the same heap.
+#define PAGE_SIZE     8
 #else
 #define BUCKET_MAX    3000
-#endif
 #define PAGE_SIZE     20
+#endif
 
 // Dropdown order: favorites first, then A-Z, then digits.
 static const char LETTERS[] = "*ABCDEFGHIJKLMNOPQRSTUVWXYZ#";
