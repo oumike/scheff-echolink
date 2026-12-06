@@ -2,7 +2,8 @@
 
 An EchoLink client for the **LilyGO T-Display-P4** (ESP32-P4), **M5Stack
 Tab5** (ESP32-P4), **LilyGO T-Deck Plus** (ESP32-S3), **Seeed Wio Tracker
-L2** (ESP32-S3) and the **M5Stack CardputerZero** (Raspberry Pi CM0, Linux).
+L2** (ESP32-S3), **M5Stack Cardputer-Adv** (ESP32-S3) and the **M5Stack
+CardputerZero** (Raspberry Pi CM0, Linux).
 It uses
 each board's onboard display, microphone, speaker and Wi-Fi hardware so you
 can connect to EchoLink stations, links, repeaters and conferences without a
@@ -25,7 +26,8 @@ The protocol pieces were checked on the host (see
 - Full audio path at 8 kHz mono: mic → GSM encode → UDP, and UDP → GSM
   decode → 240 ms jitter buffer → speaker.
 - Half-duplex PTT: hold **BOOT** on T-Display-P4, hold **Space** on T-Deck
-  Plus, hold the **user button** on Wio Tracker L2, hold the on-screen talk
+  Plus, hold the **user button** on Wio Tracker L2, hold **Space** or **G0** on
+  Cardputer-Adv, hold the on-screen talk
   button (the only option on the Tab5), or use the `ptt` console command.
 - USB headset on the Tab5's USB-A port (see below).
 - Serial console for setup and operation. Settings are saved in NVS.
@@ -84,6 +86,32 @@ sequence follows LovyanGFX's `Panel_NV3031B`. The SX1262 LoRa radio and the
 GNSS module aren't used: the radio's CS (GPIO21) is held high and GNSS power
 stays off. Display colours, touch mapping and the microphone path haven't been
 checked on a device yet.
+
+## Hardware notes (Cardputer-Adv)
+
+| Function | Details |
+| --- | --- |
+| Display | ST7789V2 240x135 LCD on SPI2 (SCK 36, MOSI 35, CS 37, DC 34, RST 33), landscape; PWM backlight on GPIO38 |
+| Keyboard | TCA8418 at I2C 0x34 (SDA 8 / SCL 9), interrupt on GPIO11 |
+| Audio | ES8311 codec at 0x18 on I2S0 without MCLK: BCLK 41, WS 43, DOUT 42, DIN 46. MEMS microphone; speaker through the NS4150B amplifier |
+| Wi-Fi | Native ESP32-S3 Wi-Fi |
+| PTT | Hold **Space** (when no text field has focus) or the **G0** button (GPIO0) |
+| Storage | microSD on SPI3: SCK 40, MOSI 14, MISO 39, CS 12 (the LoRa cap's CS, GPIO5, is held high) |
+| Battery | ADC on GPIO10 through a 1:2 divider |
+
+The ESP32-S3FN8 has **8 MB flash and no PSRAM**, so everything shares the
+S3's internal RAM and the build uses `partitions_8mb.csv` (see
+[Partition table](#partition-table)). To fit, the directory keeps at most
+1024 stations in a compact table (conferences, links and repeaters first)
+and looks any other station up by reading the directory again; the server
+list holds at most 200 nodes, and the letter lists show at most 100. TLS
+frees its buffers between records.
+
+Keys follow the CardputerZero: the arrows are fn+; . , / (and plain ; . , /
+when no text field has focus), **`** is Back (fn+` types it, shift+` gives
+~), Tab / shift+Tab move between controls, fn+Backspace is delete, and
+fn+= / fn+- set the volume. The IMU and the expansion port stay off; nothing
+has been checked on a device yet.
 
 ## Hardware notes (Tab5)
 
@@ -184,6 +212,7 @@ scripts/build-upload-monitor.sh                 # build + flash + monitor
 scripts/build-upload-monitor.sh --tab5          # select M5Stack Tab5
 scripts/build-upload-monitor.sh --tdeck-plus    # select T-Deck Plus
 scripts/build-upload-monitor.sh --wio-tracker-l2  # select Wio Tracker L2
+scripts/build-upload-monitor.sh --cardputer-adv   # select M5Stack Cardputer-Adv
 scripts/build-upload-monitor.sh --tdisplay-p4   # explicitly select T-Display-P4
 scripts/build-upload-monitor.sh -Z             # CardputerZero: build the .deb, install on mike@basil
 scripts/build-upload-monitor.sh -Z --cz-host=user@host  # ... on another CardputerZero
@@ -204,7 +233,8 @@ Notes:
   core/package installation, not just a symlink to the framework.
 - `sdkconfig.pio.defaults` selects the ECO2 (pre-v3) P4 silicon both P4
   boards carry; `sdkconfig.pio.tab5.defaults` adds the Tab5's board and
-  ESP-Hosted pins.
+  ESP-Hosted pins. `sdkconfig.cardputer-adv.defaults` is the Cardputer-Adv's
+  whole configuration: 8 MB flash, the 8 MB partition table and PSRAM off.
 
 ### Releases and bmorcelli's Launcher
 
@@ -236,8 +266,9 @@ before the partition table, that `otadata` in the full image is blank (so a
 USB flash always boots `ota_0`), and that the app is the one at `ota_0` and
 fits both app slots.
 
-Launcher lists firmware per board from LauncherHub. Every board here has a
-Launcher build:
+Launcher lists firmware per board from LauncherHub. These boards have a
+Launcher build (the Cardputer-Adv's full image should install the same way,
+but hasn't been tried under Launcher):
 
 | Board | Launcher category |
 | --- | --- |
@@ -268,9 +299,10 @@ If boot fails with a chip-revision error, your P4 is older than v3.x. Enable
 ## Touch UI
 
 The LVGL 9 UI uses the T-Display-P4's 568x1232 RM69A10/GT9895 display, the
-Tab5's 720x1280 LCD, the T-Deck Plus's 320x240 ST7789/GT911 display, or the Wio Tracker L2's 320x240
-NV3031B/GT911 display. The two 320x240 targets use compact fonts and
-controls, and scroll workflows that do not fit in one viewport.
+Tab5's 720x1280 LCD, the T-Deck Plus's 320x240 ST7789/GT911 display, the Wio Tracker L2's 320x240
+NV3031B/GT911 display, or the Cardputer-Adv's 240x135 ST7789 (keyboard only, no
+touch). The smaller targets use compact fonts and controls, and scroll
+workflows that do not fit in one viewport.
 
 - **Wi-Fi Setup** appears on first boot, or after an erase when no network is
   saved. You can:
@@ -297,7 +329,9 @@ controls, and scroll workflows that do not fit in one viewport.
     number, a description, and optionally a host or IP address to connect to
     directly.
 - **PTT:** hold the P4's **BOOT** button, the T-Deck Plus **Space** bar or
-  the Wio Tracker L2 **user button** anywhere (the Tab5 has no button). In Chat it lights the talk
+  the Wio Tracker L2 **user button** or the Cardputer-Adv **G0** button
+  anywhere, or **Space** on the Cardputer-Adv when no text field has focus
+  (the Tab5 has no button). In Chat it lights the talk
   button like the on-screen one does.
 - **Chat** opens once connected:
   - Incoming and console-initiated calls also open Chat from Home. Active
@@ -325,7 +359,8 @@ You can do the same onboarding from a phone or computer.
   Five incorrect attempts block login for 30 seconds.
 - **Until Wi-Fi connects**, the device runs an open setup hotspot (no password)
   named `Scheff-EchoLink-P4-XXXX`, `Scheff-EchoLink-Tab5-XXXX`,
-  `Scheff-EchoLink-TDeck-XXXX` or `Scheff-EchoLink-WioL2-XXXX`. Join it and phones open the setup page by
+  `Scheff-EchoLink-TDeck-XXXX`, `Scheff-EchoLink-WioL2-XXXX` or
+  `Scheff-EchoLink-CPAdv-XXXX`. Join it and phones open the setup page by
   themselves; otherwise browse to `http://192.168.4.1`. Because it's open,
   the Wi-Fi and EchoLink passwords you enter there cross the air
   unencrypted.
@@ -384,6 +419,17 @@ ota_1     0xA50000 5.7M  the other app slot, for over-the-air updates
 
 NVS, storage and the core dump sit where the older single-app layout had
 them, so moving to this layout keeps the settings and the server lists.
+
+The Cardputer-Adv has 8 MB of flash and uses `partitions_8mb.csv`:
+
+```
+nvs       0x9000    24K  settings
+otadata   0xF000     8K  which app slot boots
+ota_0     0x20000    3M  application
+ota_1     0x320000   3M  the other app slot, for over-the-air updates
+storage   0x620000 1.7M  FAT, mounted at /data: server lists
+coredump  0x7D0000 192K  ESP-IDF core dump from the last crash
+```
 
 ### Over-the-air updates
 
@@ -522,6 +568,9 @@ main/
   sdcard.*         microSD (SDMMC slot 0, 4-bit) at /sdcard
   *_tdeck.c        T-Deck Plus board, display, audio, keyboard PTT and SD
   *_wio_l2.c       Wio Tracker L2 board, display, audio and SD
+  *_cardputer_adv.c  Cardputer-Adv board, display, audio and TCA8418 keyboard
+                   (its microSD shares sdcard_tdeck.c)
+  mem_caps.h       large allocations in PSRAM, or internal RAM without it
   *_tab5.c         Tab5 board, display and audio (panel_tab5_init.h: panel init lists)
   usb_audio.*      USB headset (UAC host) on the Tab5's USB-A port
 linux/             CardputerZero build: compat/ (ESP-IDF shims), src/ (fb, keys,

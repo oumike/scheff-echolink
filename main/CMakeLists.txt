@@ -11,11 +11,16 @@ if(IDF_TARGET STREQUAL "esp32s3")
      if(CONFIG_EL_BOARD_WIO_TRACKER_L2)
           set(PLATFORM_SRCS "board_wio_l2.c" "display_wio_l2.c" "audio_wio_l2.c"
                                 "ptt.c" "sdcard_wio_l2.c")
+     elseif(CONFIG_EL_BOARD_CARDPUTER_ADV)
+          set(PLATFORM_SRCS "board_cardputer_adv.c" "display_cardputer_adv.c"
+                                "audio_cardputer_adv.c" "keys_cardputer_adv.c" "ptt.c"
+                                "sdcard_tdeck.c")
      else()
           set(PLATFORM_SRCS "board_tdeck.c" "display_tdeck.c" "audio_tdeck.c"
                                 "ptt_tdeck.c" "sdcard_tdeck.c")
      endif()
-     set(PLATFORM_REQUIRES esp_adc esp_driver_spi esp_driver_sdspi esp_driver_sdmmc esp_rom)
+     set(PLATFORM_REQUIRES esp_adc esp_driver_spi esp_driver_sdspi esp_driver_sdmmc esp_driver_ledc
+                           esp_rom)
 elseif(IDF_TARGET STREQUAL "esp32p4")
      if(CONFIG_EL_BOARD_TAB5)
           set(PLATFORM_SRCS "board_tab5.c" "display_tab5.c" "audio_tab5.c" "ptt.c" "sdcard.c"

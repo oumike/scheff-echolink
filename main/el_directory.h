@@ -45,5 +45,9 @@ size_t el_dir_count(void);
 // node number when `query` is all digits. Returns true and fills `out`.
 bool el_dir_find(const char *query, el_station_t *out);
 bool el_dir_find_ip(uint32_t ip, el_station_t *out);
+// el_dir_find(), but a station the board had no room to keep (no PSRAM) is
+// looked up by reading the directory again: may take seconds, so not from the
+// UI task.
+bool el_dir_lookup(const char *query, el_station_t *out);
 // Print up to `max` stations whose callsign or description contains `filter`.
 void el_dir_print(const char *filter, int max);

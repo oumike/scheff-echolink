@@ -15,6 +15,10 @@ int32_t display_v_res(void);
 bool display_windowed(void);
 #define DISPLAY_H_RES display_h_res()
 #define DISPLAY_V_RES display_v_res()
+#elif CONFIG_EL_BOARD_CARDPUTER_ADV
+// ST7789V2 1.14" LCD (135x240 portrait), turned landscape.
+#define DISPLAY_H_RES 240
+#define DISPLAY_V_RES 135
 #elif CONFIG_IDF_TARGET_ESP32S3
 #define DISPLAY_H_RES 320
 #define DISPLAY_V_RES 240

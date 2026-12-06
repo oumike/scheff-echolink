@@ -97,6 +97,7 @@ enum { ESP_OK = 0, ESP_FAIL = -1, ESP_ERR_INVALID_STATE = 2,
 #define ESP_RETURN_ON_ERROR(expr, ...) do { int e_ = (expr); if (e_) return e_; } while (0)
 static const char *esp_err_to_name(int e) { return e ? "FAIL" : "OK"; }
 #define MALLOC_CAP_SPIRAM 0
+#define MALLOC_CAP_LARGE 0
 #define heap_caps_malloc(n, caps) malloc(n)
 #define heap_caps_calloc(n, s, caps) calloc(n, s)
 #define heap_caps_realloc(p, n, caps) realloc(p, n)

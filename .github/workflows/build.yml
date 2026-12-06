@@ -56,7 +56,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        env: [ tdisplay-p4, tab5, tdeck-plus, wio-tracker-l2 ]
+        env: [ tdisplay-p4, tab5, tdeck-plus, wio-tracker-l2, cardputer-adv ]
     steps:
       - uses: actions/checkout@v4
         with:

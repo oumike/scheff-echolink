@@ -8,6 +8,9 @@
 #include "sdmmc_cmd.h"
 #include "board.h"
 
+// microSD over SPI: on the bus the LCD also uses on the T-Deck, on a bus of its
+// own (shared with the expansion port) on the Cardputer-Adv.
+
 static const char *TAG = "sdcard";
 
 static sdmmc_card_t *s_card;
@@ -35,9 +38,9 @@ esp_err_t sdcard_mount(void)
     esp_err_t err = board_sd_power(true);
     if (err == ESP_OK) {
         sdmmc_host_t host = SDSPI_HOST_DEFAULT();
-        host.slot = BOARD_SPI_HOST;
+        host.slot = BOARD_SD_SPI_HOST;
         sdspi_device_config_t slot = SDSPI_DEVICE_CONFIG_DEFAULT();
-        slot.host_id = BOARD_SPI_HOST;
+        slot.host_id = BOARD_SD_SPI_HOST;
         slot.gpio_cs = BOARD_SDCARD_CS;
         esp_vfs_fat_sdmmc_mount_config_t mount = {
             .format_if_mount_failed = false,

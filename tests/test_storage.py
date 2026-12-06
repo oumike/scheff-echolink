@@ -128,6 +128,24 @@ int main(void) {
 }
 """)
 
+    def test_low_memory_list_stops_at_its_cap(self):
+        run_c("#define EL_LOW_MEMORY 1\n" + storage_program() + r"""
+int main(void) {
+    assert(server_list_init() == ESP_OK);
+    server_entry_t e = {0};
+    for (int i = 0; i < SERVER_LIST_MAX; i++) {
+        snprintf(e.call, sizeof(e.call), "N%dCALL", i);
+        assert(server_list_put(NULL, &e) == ESP_OK);
+    }
+    strcpy(e.call, "ONE-MORE");
+    assert(server_list_put(NULL, &e) == ESP_ERR_NO_MEM);
+    assert(server_list_count() == SERVER_LIST_MAX);
+    assert(server_list_put("N0CALL", &(server_entry_t){.call = "N0CALL", .desc = "edited"}) == ESP_OK);
+    assert(server_list_count() == SERVER_LIST_MAX && s_cap == SERVER_LIST_MAX);
+    free(s_list);
+}
+""", extra=["-lexpat"])
+
     def test_headerless_legacy_xml_is_safe_and_preserves_attributes(self):
         self.run_storage(r"""
 int main(void) {

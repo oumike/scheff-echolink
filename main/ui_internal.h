@@ -42,6 +42,34 @@
 #define UI_COMPACT_LIST_H   86
 #define UI_LETTER_W         UI_DESK(90, 64)
 #define UI_COMPACT_INFO_H   36
+#elif CONFIG_EL_BOARD_CARDPUTER_ADV
+// 240x135 above the CardputerZero's keyboard, read by a TCA8418
+// (keys_cardputer_adv.c): the CardputerZero's LCD layout, tightened again.
+// Text stays 12/14 px, as below that Montserrat reads as blocky.
+#define UI_COMPACT          1
+#define UI_HW_KEYBOARD      1
+#define UI_PAD              2
+#define UI_GAP              2
+#define UI_BTN_H            20
+#define UI_FIELD_H          20
+#define UI_RADIUS           3
+#define UI_SAFE_TOP         0
+#define UI_SAFE_BOTTOM      0
+#define UI_FONT_SMALL       (&lv_font_montserrat_12)
+#define UI_FONT             (&lv_font_montserrat_12)
+#define UI_FONT_TITLE       (&lv_font_montserrat_14)
+#define UI_STATUS_BAR_W     56
+#define UI_STATUS_BAR_H     14
+#define UI_SPINNER_SIZE     20
+#define UI_ICON_BUTTON_SIZE 18
+#define UI_EDIT_BUTTON_H    16
+#define UI_CLEAR_BUTTON_W   20
+#define UI_CHAT_TALK_H      24
+#define UI_SLIDER_H         6
+#define UI_VOLUME_VALUE_W   30
+#define UI_COMPACT_LIST_H   60
+#define UI_LETTER_W         44
+#define UI_COMPACT_INFO_H   28
 #elif CONFIG_IDF_TARGET_ESP32S3
 #define UI_COMPACT          1
 #define UI_PAD              6

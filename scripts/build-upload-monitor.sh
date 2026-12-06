@@ -23,11 +23,12 @@ CARDPUTER_ZERO=false
 CZ_HOST="${ECHOLINK_CZ_HOST:-mike@basil}"
 
 show_usage() {
-	echo "Usage: $0 [--tdisplay-p4|--tab5|--tdeck-plus|--wio-tracker-l2|--cardputer-zero|-Z [--cz-host=USER@HOST]] [--port PORT] [--erase|-E] [--fullclean|-F] [--just-build|-B]"
+	echo "Usage: $0 [--tdisplay-p4|--tab5|--tdeck-plus|--wio-tracker-l2|--cardputer-adv|--cardputer-zero|-Z [--cz-host=USER@HOST]] [--port PORT] [--erase|-E] [--fullclean|-F] [--just-build|-B]"
 	echo "  --tdisplay-p4  Build the LilyGO T-Display-P4 target (default)."
 	echo "  --tab5         Build the M5Stack Tab5 target."
 	echo "  --tdeck-plus   Build the LilyGO T-Deck Plus target."
 	echo "  --wio-tracker-l2  Build the Seeed Wio Tracker L2 target."
+	echo "  --cardputer-adv   Build the M5Stack Cardputer-Adv target."
 	echo "  --port PORT   Serial port of the selected device (e.g. /dev/cu.usbmodem1101)."
 	echo "                If omitted, PlatformIO auto-detects the port."
 	echo "  --erase, -E   Erase flash before build/upload. This wipes NVS, so the"
@@ -176,6 +177,9 @@ while [ $# -gt 0 ]; do
 			;;
 		--wio-tracker-l2)
 			ENV_NAME="wio-tracker-l2"
+			;;
+		--cardputer-adv)
+			ENV_NAME="cardputer-adv"
 			;;
 		--port)
 			if [ $# -lt 2 ]; then

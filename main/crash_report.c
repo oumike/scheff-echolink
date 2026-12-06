@@ -20,6 +20,7 @@
 #include "esp_system.h"
 #include "esp_timer.h"
 #include "sdkconfig.h"
+#include "mem_caps.h"
 #include "sdcard.h"
 
 static const char *TAG = "crash";
@@ -36,6 +37,9 @@ static const char *TAG = "crash";
 #elif CONFIG_EL_BOARD_WIO_TRACKER_L2
 #define RING_SIZE (6 * 1024)
 #define BOARD_NAME "Seeed Wio Tracker L2"
+#elif CONFIG_EL_BOARD_CARDPUTER_ADV
+#define RING_SIZE (4 * 1024)  // no PSRAM at all
+#define BOARD_NAME "M5Stack Cardputer-Adv"
 #else
 #define RING_SIZE (6 * 1024)
 #define BOARD_NAME "LilyGO T-Deck Plus"
@@ -201,7 +205,7 @@ static void write_header(FILE *f, const char *kind)
     fprintf(f, "Free heap:    %u internal (largest %u), %u PSRAM\n",
             (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
             (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL),
-            (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
+            (unsigned)heap_caps_get_free_size(MALLOC_CAP_LARGE));
 }
 
 #if HAVE_COREDUMP
@@ -337,7 +341,7 @@ void crash_report_init(void)
     s_crash_pending = reason_is_crash(s_reset_reason) || coredump_present();
     s_crashed = s_crash_pending;
     if (s_crash_pending && ring_ok && s_ring.head) {
-        s_prev_log = heap_caps_malloc(RING_SIZE, MALLOC_CAP_SPIRAM);
+        s_prev_log = heap_caps_malloc(RING_SIZE, MALLOC_CAP_LARGE);
         if (s_prev_log) s_prev_log_len = ring_copy(s_prev_log, RING_SIZE);
     }
     s_ring.magic = RING_MAGIC;

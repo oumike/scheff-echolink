@@ -25,9 +25,17 @@
 #include <stdint.h>
 #include "esp_err.h"
 #include "el_directory.h"
+#include "mem_caps.h"
 
 #define SERVER_LIST_DEFAULT_PATH "/data/echolink-default-servers.xml"
 #define SERVER_LIST_PATH         "/data/echolink-servers.xml"
+
+#if EL_LOW_MEMORY
+// Without PSRAM the list lives in internal RAM (144 bytes an entry, and edits
+// copy it), so it holds at most this many entries. The first directory
+// snapshot fills it with conferences first, then links, then repeaters.
+#define SERVER_LIST_MAX 200
+#endif
 
 typedef enum {
     SERVER_CONFERENCE,
@@ -57,6 +65,11 @@ esp_err_t server_list_init(void);
 void server_list_on_directory(const el_station_t *stations, size_t count);
 
 size_t server_list_count(void);
+
+// Whether server_list_on_directory() would use a directory list (the default
+// snapshot isn't written yet), and the kind of node a callsign names.
+bool server_list_wants_directory(void);
+server_type_t server_list_type(const char *call);
 
 // Bucket key for an entry or filter: 'A'..'Z', or '#' for callsigns that
 // start with a digit. The leading "*" of a conference name is ignored.

@@ -36,6 +36,8 @@ static const char *TAG = "ota";
 #define BOARD_SLUG "tdeck-plus"
 #elif CONFIG_EL_BOARD_WIO_TRACKER_L2
 #define BOARD_SLUG "wio-tracker-l2"
+#elif CONFIG_EL_BOARD_CARDPUTER_ADV
+#define BOARD_SLUG "cardputer-adv"
 #else
 #error "No release image name for this board"
 #endif
@@ -182,9 +184,13 @@ static bool verify_signature(const uint8_t hash[32], const uint8_t *sig, size_t 
 // to put one until it is flashed over USB once. Neither does one running
 // under bmorcelli's Launcher, whose table also has two app slots but keeps
 // Launcher itself in one of them: the slots must be where partitions.csv
-// puts them.
+// puts them (partitions_8mb.csv on the 8 MB Cardputer-Adv).
 #define OTA_0_ADDRESS 0x20000
+#if CONFIG_EL_BOARD_CARDPUTER_ADV
+#define OTA_1_ADDRESS 0x320000
+#else
 #define OTA_1_ADDRESS 0xA50000
+#endif
 
 static bool layout_supports_update(void)
 {

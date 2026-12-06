@@ -19,7 +19,7 @@
 #include "ui_internal.h"
 
 #if UI_HW_KEYBOARD
-// The CardputerZero's talk button is one line high.
+// The CardputerZero's and Cardputer-Adv's talk button is one line high.
 #define TALK_LABEL LV_SYMBOL_AUDIO "  HOLD SPACE TO TALK"
 #define TX_LABEL LV_SYMBOL_AUDIO "  TRANSMITTING"
 #define BUSY_LABEL LV_SYMBOL_VOLUME_MAX "  BUSY"
@@ -76,14 +76,14 @@ static bool resolve_target(char *out, size_t size, char *err, size_t err_size)
         return false;
     }
     el_station_t st;
-    if (el_dir_find(s_target.call, &st)) {
+    if (el_dir_lookup(s_target.call, &st)) {
         strlcpy(out, s_target.call, size);
         return true;
     }
     if (s_target.node) {
         char node[12];
         snprintf(node, sizeof(node), "%lu", (unsigned long)s_target.node);
-        if (el_dir_find(node, &st)) {
+        if (el_dir_lookup(node, &st)) {
             strlcpy(out, node, size);
             return true;
         }

@@ -23,6 +23,10 @@ menu "EchoLink Client"
         config EL_BOARD_WIO_TRACKER_L2
             bool "Seeed Wio Tracker L2"
             depends on IDF_TARGET_ESP32S3
+
+        config EL_BOARD_CARDPUTER_ADV
+            bool "M5Stack Cardputer-Adv"
+            depends on IDF_TARGET_ESP32S3
     endchoice
 
     config EL_USB_AUDIO
@@ -53,6 +57,7 @@ menu "EchoLink Client"
     config EL_LOCATION
         string "Default location/description"
         default "Wio Tracker L2" if EL_BOARD_WIO_TRACKER_L2
+        default "Cardputer-Adv" if EL_BOARD_CARDPUTER_ADV
         default "T-Deck Plus" if EL_BOARD_TDECK_PLUS
         default "Tab5" if EL_BOARD_TAB5
         default "T-Display-P4"

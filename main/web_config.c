@@ -18,6 +18,7 @@
 #include "el_directory.h"
 #include "el_qso.h"
 #include "file_store.h"
+#include "mem_caps.h"
 #include "net_wifi.h"
 #include "onboard.h"
 #include "ota.h"
@@ -39,7 +40,12 @@ static const char *TAG = "web";
 #define SCAN_MAX          30
 #define IMPORT_MAX        ((2 * 1024 * 1024) + 4096)
 #define IMPORT_TIMEOUT_MS 30000
+#if EL_LOW_MEMORY
+// No PSRAM: a bucket copy that big would not fit in internal RAM.
+#define BUCKET_MAX        100
+#else
 #define BUCKET_MAX        3000
+#endif
 #define BACKUP_FILE_NAME  "scheff-echolink-backup.xml"
 #define SD_BACKUP_PATH    SDCARD_MOUNT "/" BACKUP_FILE_NAME
 // Before the rename to scheff-echolink the SD card backup was
@@ -610,7 +616,7 @@ static esp_err_t h_servers(httpd_req_t *req)
     char bucket = toupper((unsigned char)letter[0]);
     if (bucket != SERVER_BUCKET_FAVORITES && !(bucket >= 'A' && bucket <= 'Z')) bucket = '#';
 
-    server_entry_t *list = heap_caps_malloc(BUCKET_MAX * sizeof(*list), MALLOC_CAP_SPIRAM);
+    server_entry_t *list = heap_caps_malloc(BUCKET_MAX * sizeof(*list), MALLOC_CAP_LARGE);
     if (!list) return httpd_resp_send_500(req);
     size_t n = query[0] ? server_list_search(query, list, BUCKET_MAX) : server_list_get_bucket(bucket, list, BUCKET_MAX);
 
@@ -659,7 +665,7 @@ static esp_err_t h_server_save(httpd_req_t *req)
     }
     // Keep what the form doesn't carry (last-seen IP, manual flag) on edits.
     if (orig[0]) {
-        server_entry_t *cur = heap_caps_malloc(BUCKET_MAX * sizeof(*cur), MALLOC_CAP_SPIRAM);
+        server_entry_t *cur = heap_caps_malloc(BUCKET_MAX * sizeof(*cur), MALLOC_CAP_LARGE);
         if (cur) {
             size_t n = server_list_get_bucket(server_list_bucket(orig), cur, BUCKET_MAX);
             for (size_t i = 0; i < n; i++) {
@@ -792,7 +798,7 @@ static esp_err_t h_import_upload(httpd_req_t *req)
     if (req->content_len <= 0 || req->content_len > IMPORT_MAX) {
         return send_error(req, "400 Bad Request", "That file is empty or too large.");
     }
-    char *buf = heap_caps_malloc(req->content_len + 1, MALLOC_CAP_SPIRAM);
+    char *buf = heap_caps_malloc(req->content_len + 1, MALLOC_CAP_LARGE);
     if (!buf) return httpd_resp_send_500(req);
     int64_t deadline = esp_timer_get_time() + IMPORT_TIMEOUT_MS * 1000LL;
     int got = 0;

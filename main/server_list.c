@@ -18,6 +18,7 @@
 #include "lwip/sockets.h"
 #include "wear_levelling.h"
 #include "file_store.h"
+#include "mem_caps.h"
 #include "sdcard.h"
 #include "xml.h"
 
@@ -98,9 +99,16 @@ typedef struct {
 static bool vec_reserve(vec_t *vec, size_t n)
 {
     if (n <= vec->cap) return true;
+#ifdef SERVER_LIST_MAX
+    if (n > SERVER_LIST_MAX) return false;
+    size_t cap = vec->cap ? vec->cap : 32;
+    while (cap < n) cap *= 2;
+    if (cap > SERVER_LIST_MAX) cap = SERVER_LIST_MAX;
+#else
     size_t cap = vec->cap ? vec->cap : 256;
     while (cap < n) cap *= 2;
-    server_entry_t *p = heap_caps_realloc(vec->v, cap * sizeof(*p), MALLOC_CAP_SPIRAM);
+#endif
+    server_entry_t *p = heap_caps_realloc(vec->v, cap * sizeof(*p), MALLOC_CAP_LARGE);
     if (!p) return false;
     vec->v = p;
     vec->cap = cap;
@@ -332,9 +340,19 @@ esp_err_t server_list_init(void)
     return ESP_OK;
 }
 
+bool server_list_wants_directory(void)
+{
+    return !(s_mounted && file_exists(s_default_path));
+}
+
+server_type_t server_list_type(const char *call)
+{
+    return type_from_call(call);
+}
+
 void server_list_on_directory(const el_station_t *stations, size_t count)
 {
-    if (s_mounted && file_exists(s_default_path)) return;
+    if (!server_list_wants_directory()) return;
 
     xSemaphoreTake(s_lock, portMAX_DELAY);
     // Keep any manual entries made before the first download.
@@ -369,7 +387,7 @@ void server_list_on_directory(const el_station_t *stations, size_t count)
     // the working copy.
     server_entry_t *all = s_list;
     size_t all_count = s_count;
-    server_entry_t *snap = heap_caps_malloc((all_count ? all_count : 1) * sizeof(*snap), MALLOC_CAP_SPIRAM);
+    server_entry_t *snap = heap_caps_malloc((all_count ? all_count : 1) * sizeof(*snap), MALLOC_CAP_LARGE);
     if (snap) {
         size_t n = 0;
         for (size_t i = 0; i < all_count; i++) {
@@ -448,7 +466,10 @@ static esp_err_t copy_list_locked(vec_t *copy, size_t extra)
 {
     copy->n = s_count;
     copy->cap = s_count + extra;
-    copy->v = copy->cap ? heap_caps_malloc(copy->cap * sizeof(*copy->v), MALLOC_CAP_SPIRAM) : NULL;
+#ifdef SERVER_LIST_MAX
+    if (copy->cap > SERVER_LIST_MAX) copy->cap = s_count > SERVER_LIST_MAX ? s_count : SERVER_LIST_MAX;
+#endif
+    copy->v = copy->cap ? heap_caps_malloc(copy->cap * sizeof(*copy->v), MALLOC_CAP_LARGE) : NULL;
     ESP_RETURN_ON_FALSE(!copy->cap || copy->v, ESP_ERR_NO_MEM, TAG, "copy server list");
     if (s_count) memcpy(copy->v, s_list, s_count * sizeof(*s_list));
     return ESP_OK;
@@ -488,6 +509,13 @@ esp_err_t server_list_put(const char *orig_call, const server_entry_t *entry)
         } else if (!slot) {
             slot = same;
         }
+#ifdef SERVER_LIST_MAX
+        if (!slot && next.n >= SERVER_LIST_MAX) {
+            ESP_LOGW(TAG, "list full (%d entries)", SERVER_LIST_MAX);
+            err = ESP_ERR_NO_MEM;
+            goto out;
+        }
+#endif
         if (!slot) slot = &next.v[next.n++];
 
         bool was_manual = !is_new && slot->manual;
@@ -497,6 +525,9 @@ esp_err_t server_list_put(const char *orig_call, const server_entry_t *entry)
         qsort(next.v, next.n, sizeof(*next.v), entry_cmp);
         err = commit_list_locked(&next);
     }
+#ifdef SERVER_LIST_MAX
+out:
+#endif
     xSemaphoreGive(s_lock);
     free(next.v);
     if (err == ESP_OK) notify_changed();
@@ -599,7 +630,7 @@ esp_err_t server_list_export_entries(server_list_write_cb_t write, void *ctx)
     ESP_RETURN_ON_FALSE(write, ESP_ERR_INVALID_ARG, TAG, "missing backup writer");
     xSemaphoreTake(s_lock, portMAX_DELAY);
     size_t count = s_count;
-    server_entry_t *snapshot = count ? heap_caps_malloc(count * sizeof(*snapshot), MALLOC_CAP_SPIRAM) : NULL;
+    server_entry_t *snapshot = count ? heap_caps_malloc(count * sizeof(*snapshot), MALLOC_CAP_LARGE) : NULL;
     if (count && snapshot) memcpy(snapshot, s_list, count * sizeof(*snapshot));
     xSemaphoreGive(s_lock);
     ESP_RETURN_ON_FALSE(!count || snapshot, ESP_ERR_NO_MEM, TAG, "allocate backup snapshot");

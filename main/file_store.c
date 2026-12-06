@@ -8,6 +8,7 @@
 #include "esp_check.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
+#include "mem_caps.h"
 
 static const char *TAG = "file_store";
 
@@ -110,7 +111,7 @@ esp_err_t file_store_read_text(const char *path, size_t max, char **out, size_t 
         err = ESP_ERR_INVALID_SIZE;
         goto done;
     }
-    data = heap_caps_malloc((size_t)size + 1, MALLOC_CAP_SPIRAM);
+    data = heap_caps_malloc((size_t)size + 1, MALLOC_CAP_LARGE);
     if (!data) {
         err = ESP_ERR_NO_MEM;
         goto done;

@@ -55,6 +55,9 @@ bool el_dir_find(const char *call, el_station_t *out) {
 bool el_dir_find_ip(uint32_t ip, el_station_t *out) {
     return el_dir_find(host_qso.remote_call, out);
 }
+bool el_dir_lookup(const char *query, el_station_t *out) {
+    return el_dir_find(query, out);
+}
 void el_qso_update_identity(void) {}
 void el_qso_get_status(qso_status_t *out) { *out = host_qso; }
 void el_qso_get_info(char *out, size_t size) { strlcpy(out, host_info, size); }

@@ -1,7 +1,8 @@
 #pragma once
 
 // Board support for the LilyGO T-Display-P4, M5Stack Tab5, LilyGO T-Deck Plus,
-// Seeed Wio Tracker L2 and M5Stack CardputerZero (Linux) targets. CONFIG_EL_BOARD_* selects the board.
+// Seeed Wio Tracker L2, M5Stack Cardputer-Adv and M5Stack CardputerZero (Linux)
+// targets. CONFIG_EL_BOARD_* selects the board.
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -108,6 +109,7 @@
 #define BOARD_MIC_DIN        14
 #define BOARD_BOOT_BUTTON     0
 #define BOARD_SPI_HOST SPI2_HOST
+#define BOARD_SD_SPI_HOST BOARD_SPI_HOST
 #elif CONFIG_EL_BOARD_WIO_TRACKER_L2
 // Seeed Wio Tracker L2. Pins follow Seeed's Meshtastic variant
 // (variants/esp32s3/seeed_wio_tracker_L2).
@@ -153,6 +155,56 @@
 #define BOARD_RADIO_CS       21
 
 // User button, active low.
+#define BOARD_BOOT_BUTTON     0
+#elif CONFIG_EL_BOARD_CARDPUTER_ADV
+// M5Stack Cardputer-Adv (ESP32-S3FN8: 8 MB flash, no PSRAM). Pins follow
+// M5Stack's Cardputer-Adv docs and scheff-zello.
+#define BOARD_NAME           "M5Stack Cardputer-Adv"
+#define BOARD_HOSTNAME       "scheff-echolink-cpadv"
+#define BOARD_AP_SSID_PREFIX "Scheff-EchoLink-CPAdv"
+#define BOARD_PTT_HINT       "the Space bar"
+
+// One I2C bus: the TCA8418 keyboard (0x34) and the ES8311 codec (0x18).
+#define BOARD_I2C_SDA         8
+#define BOARD_I2C_SCL         9
+
+// ST7789V2 240x135 LCD on SPI2, which it has to itself. The visible window
+// starts at column 40, row 53 of the controller's RAM once turned landscape.
+#define BOARD_LCD_SPI_HOST   SPI2_HOST
+#define BOARD_LCD_SCLK       36
+#define BOARD_LCD_MOSI       35
+#define BOARD_LCD_CS         37
+#define BOARD_LCD_DC         34
+#define BOARD_LCD_RST        33
+#define BOARD_LCD_BL         38  // PWM
+#define BOARD_LCD_X_GAP      40
+#define BOARD_LCD_Y_GAP      53
+
+// microSD on SPI3, shared with the expansion port: an M5Stack LoRa cap's
+// radio has its chip select on GPIO5, held high so it stays off the bus.
+#define BOARD_SD_SPI_HOST    SPI3_HOST
+#define BOARD_SD_SCLK        40
+#define BOARD_SD_MOSI        14
+#define BOARD_SD_MISO        39
+#define BOARD_SDCARD_CS      12
+#define BOARD_RADIO_CS        5
+
+// Keyboard: a TCA8418 scanning the 4x14 matrix; its interrupt line is low
+// while key events wait.
+#define BOARD_KB_ADDR      0x34
+#define BOARD_KB_INT         11
+
+// ES8311 codec on I2S0, speaker and analog microphone. No MCLK line.
+#define BOARD_I2S_BCLK       41
+#define BOARD_I2S_WS         43
+#define BOARD_I2S_DOUT       42  // S3 -> ES8311
+#define BOARD_I2S_DIN        46  // ES8311 -> S3
+#define BOARD_ES8311_ADDR  0x18
+
+// Battery: VBAT through a 2:1 divider (ADC1 channel 9).
+#define BOARD_BAT_ADC        10
+
+// The G0 button on the top edge, active low: hold to talk.
 #define BOARD_BOOT_BUTTON     0
 #else
 #error "No supported board selected (EL_BOARD in menuconfig)"

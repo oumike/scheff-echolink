@@ -423,7 +423,7 @@ esp_err_t el_qso_connect(const char *target)
     if (inet_aton(target, &addr)) {
         st.ip = addr.s_addr;
         if (!el_dir_find_ip(st.ip, &st)) strlcpy(st.call, target, sizeof(st.call));
-    } else if (!el_dir_find(target, &st)) {
+    } else if (!el_dir_lookup(target, &st)) {
         printf("%s not found in directory (%u stations loaded)\n", target, (unsigned)el_dir_count());
         return ESP_ERR_NOT_FOUND;
     }
