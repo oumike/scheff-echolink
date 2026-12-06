@@ -4,6 +4,12 @@ CONFIG_IDF_EXPERIMENTAL_FEATURES=y
 CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
 CONFIG_PARTITION_TABLE_CUSTOM=y
 CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
+# Over-the-air updates (main/ota.c): a new image that does not mark itself
+# good is rolled back to the previous slot on the next boot.
+CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y
+# The P4's bootloader sits at 0x2000 with the partition table at 0x8000: 24 KB.
+# With app rollback its INFO-level messages push it past that.
+CONFIG_BOOTLOADER_LOG_LEVEL_WARN=y
 
 CONFIG_SPIRAM=y
 CONFIG_SPIRAM_MODE_HEX=y

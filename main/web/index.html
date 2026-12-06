@@ -134,6 +134,15 @@ button.plain{background:#2a2f38}button.stop{background:var(--stop)}
   <div id="bmsg" class="msg"></div>
 </section>
 
+<section id="s-ota" hidden>
+  <h2>Firmware update</h2>
+  <p class="hint">Updates come signed from the project's GitHub releases. The device checks once a day; installing restarts it, and settings and server lists are kept.</p>
+  <div id="otainfo"></div>
+  <button id="otacheck" class="plain" type="button">Check for updates</button>
+  <button id="otainst" class="go" type="button" hidden>Install</button>
+  <div id="omsg" class="msg"></div>
+</section>
+
 <section id="s-crash" hidden>
   <h2>Crash reports</h2>
   <p class="hint">Written after a crash, watchdog or brownout reset, to the microSD card's crash folder. Core dumps (.elf) need the matching firmware.elf to read.</p>
@@ -172,6 +181,7 @@ async function refresh(){
   try{s=await api('/api/status')}catch(e){$('status').textContent='Device not reachable - it may be switching networks. Retrying…';return}
   const first=!unlocked;setUnlocked(true);
   if(first){$('letter').value=s.favorites?'*':'A';loadServers();$('s-crash').hidden=!s.crash_reports;if(s.crash_reports)loadCrash()}
+  applyOta(s.ota);
   const w=s.wifi,a=s.account;
   $('status').innerHTML=
     row('Wi-Fi',w.connected?esc(w.ssid)+' ('+esc(w.ip)+')':(w.ssid?'connecting to '+esc(w.ssid)+'…':'not set up'))+
@@ -193,6 +203,32 @@ async function refresh(){
   else if(joining&&j.state==='failed'){joining=false;msg($('wmsg'),'err',j.msg)}
   $('join').disabled=j.state==='joining';
 }
+// Over-the-air update status; absent on the CardputerZero.
+const OSTATE={idle:'not checked yet',checking:'checking…','up-to-date':'up to date',available:'update available',installing:'installing…',done:'installed - restarting…',failed:'failed'};
+function applyOta(o){
+  $('s-ota').hidden=!o;
+  if(!o)return;
+  const busy=o.state==='checking'||o.state==='installing'||o.state==='done';
+  let st=OSTATE[o.state]||esc(o.state);
+  if(o.state==='installing'&&o.percent>=0)st+=' '+o.percent+'%';
+  if(o.state==='failed'&&o.error)st+=' - '+esc(o.error);
+  $('otainfo').innerHTML=row('Installed','v'+esc(o.current))+
+    (o.latest?row('Latest release',esc(o.latest)):'')+
+    (o.layout_ok?row('Status',st):row('Status','flash a full release image once to get updates'));
+  $('otacheck').disabled=!o.layout_ok||busy;
+  $('otainst').hidden=o.state!=='available';
+  $('otainst').textContent='Install '+o.latest;
+  $('otainst').disabled=busy;
+}
+$('otacheck').onclick=async()=>{
+  try{await api('/api/ota/check',{});$('omsg').className='msg';refresh()}
+  catch(e){msg($('omsg'),'err',e.message)}
+};
+$('otainst').onclick=async()=>{
+  if(!confirm('Install '+$('otainst').textContent.replace(/^Install /,'')+'? The device restarts when it is done.'))return;
+  try{await api('/api/ota/install',{});msg($('omsg'),'busy','Downloading and checking the update. The device restarts by itself; then enter its new access code here.');refresh()}
+  catch(e){msg($('omsg'),'err',e.message)}
+};
 $('auth-form').onsubmit=async e=>{
   e.preventDefault();$('unlock').disabled=true;
   try{

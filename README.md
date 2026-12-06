@@ -219,14 +219,22 @@ notes), so the device and the release say the same thing.
 
 The workflow runs the host tests, builds every board with the version
 (keeping each board's `firmware.elf` as a 90-day debug-symbols artifact),
-commits `VERSION`, tags `vX.Y.Z` and publishes two images per ESP32 board with
+commits `VERSION`, signs the over-the-air images, tags `vX.Y.Z` and publishes
+three images per ESP32 board (plus the OTA image's signature) with
 `RELEASE_NOTES.md` as the notes. It then builds the CardputerZero `.deb` from
 the tag and attaches it (see [CardputerZero](#cardputerzero)):
 
 | Asset | Use |
 | --- | --- |
 | `scheff-echolink-<board>-vX.Y.Z.bin` | Full image for `esptool.py write_flash 0x0`, and the one to install with [bmorcelli's Launcher](https://github.com/bmorcelli/Launcher) |
-| `scheff-echolink-<board>-vX.Y.Z-app.bin` | App only (`0x10000`) |
+| `scheff-echolink-<board>-vX.Y.Z-app.bin` | App only (`0x20000`, the `ota_0` slot) |
+| `scheff-echolink-<board>-ota.bin` (+ `.sig`) | The same app, fetched by the device for [over-the-air updates](#over-the-air-updates) |
+
+`scripts/package-firmware.py` copies a build's images to `dist/` after
+checking the bootloader and partition table offsets, that the bootloader ends
+before the partition table, that `otadata` in the full image is blank (so a
+USB flash always boots `ota_0`), and that the app is the one at `ota_0` and
+fits both app slots.
 
 Launcher lists firmware per board from LauncherHub. Every board here has a
 Launcher build:
@@ -247,7 +255,9 @@ there is no `storage`: the server lists then live on the microSD card in
 after each boot, and edits and favorites aren't kept. Settings stay in NVS,
 which Launcher shares. Launcher's own `coredump` partition (64 KB) is smaller
 than ours, so a crash under Launcher may leave only the crash report's log,
-without the `.elf` core dump.
+without the `.elf` core dump. Over-the-air updates are off under Launcher
+(its table keeps Launcher itself in one of the app slots); install the full
+image without Launcher to get them.
 
 On an aarch64 Linux host, Espressif doesn't ship a ninja binary. Run
 `pip install ninja` inside the IDF Python env.
@@ -352,10 +362,54 @@ The page also manages servers:
   Imports validate the complete XML before applying changes. Failed server-list
   writes retain the active list, and failed SD exports retain the previous backup.
 
+- **Firmware update** (ESP32 boards): the installed and latest versions, and
+  buttons to check for and install an update; see
+  [Over-the-air updates](#over-the-air-updates).
+
 The page never displays saved passwords, but complete backup exports contain
 them. Leaving the EchoLink password blank keeps the saved one. Authorization
 does not encrypt HTTP: use a trusted network, and do not forward the web-config
 port to the Internet.
+
+### Partition table
+
+```
+nvs       0x9000    24K  settings
+otadata   0xF000     8K  which app slot boots
+ota_0     0x20000  5.9M  application
+storage   0x610000   4M  FAT, mounted at /data: server lists
+coredump  0xA10000 256K  ESP-IDF core dump from the last crash
+ota_1     0xA50000 5.7M  the other app slot, for over-the-air updates
+```
+
+NVS, storage and the core dump sit where the older single-app layout had
+them, so moving to this layout keeps the settings and the server lists.
+
+### Over-the-air updates
+
+ESP32 boards only. The account screen (Home > **Edit**, below Release notes)
+and the web config's **Firmware update** section show the installed version
+and check this repository's GitHub releases (20 s after Wi-Fi comes up, then
+daily, or on demand). Installing is always a tap or a click: the device
+downloads `scheff-echolink-<board>-ota.bin` from the latest release straight
+from GitHub over HTTPS into the spare app slot, checks its ECDSA P-256
+signature (`.sig`) against the public key built in
+(`main/ota_signing_pubkey.h`) and only then boots it. An image that doesn't
+stay up for 30 s is rolled back by the bootloader (app rollback is on).
+Settings and server lists are kept. The CardputerZero updates from its app
+store instead.
+
+A device still on the old single-app layout (or running under Launcher) says
+so and needs one USB flash of a full release image first; after that, updates
+arrive over the air.
+
+The signing key is `ota_signing_key.pem` at the repository root (git-ignored;
+back it up). The **Release** workflow reads it from the `OTA_SIGNING_KEY`
+secret of the `release` environment, signs each `-ota.bin`, checks the
+signature against the committed public key, and refuses to release without
+it. Changing keys means regenerating `main/ota_signing_pubkey.h`
+(`openssl ec -in ota_signing_key.pem -pubout`), and devices on the old key
+need one USB flash.
 
 ### Server lists
 
@@ -463,6 +517,8 @@ main/
                    by scripts/make_saver_logo.py
   onboard.*        onboarding state shared by the screen and the web config
   web_config.c     setup hotspot, captive DNS and HTTP API; page in web/index.html
+  ota.c/.h         signed over-the-air updates from GitHub releases
+                   (ota_logic.c: tag parsing; ota_signing_pubkey.h: the key)
   sdcard.*         microSD (SDMMC slot 0, 4-bit) at /sdcard
   *_tdeck.c        T-Deck Plus board, display, audio, keyboard PTT and SD
   *_wio_l2.c       Wio Tracker L2 board, display, audio and SD

@@ -14,6 +14,7 @@
 #include "el_directory.h"
 #include "el_qso.h"
 #include "net_wifi.h"
+#include "ota.h"
 #include "ptt.h"
 #include "server_list.h"
 #include "settings.h"
@@ -55,6 +56,7 @@ void app_main(void)
 #endif
 
     web_config_start();
+    ota_start();
 
     ESP_ERROR_CHECK(el_qso_init());
     el_dir_start();

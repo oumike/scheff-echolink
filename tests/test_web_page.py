@@ -31,7 +31,7 @@ def run_page(body, authorized=False):
 const assert = require('node:assert/strict');
 const vm = require('node:vm');
 const calls = [], downloads = [], intervals = [];
-let joinState = 'idle', loginError = false;
+let joinState = 'idle', loginError = false, ota;
 for (const element of Object.values(elements)) {
   Object.assign(element, {
     style: {}, classList: {toggle(){}}, focus(){},
@@ -65,12 +65,13 @@ const page = vm.createContext({
       wifi: {connected:true, ssid:'LAN', ip:'192.0.2.1'},
       account: {callsign:'N0CALL', has_password:true, name:'Local', location:''},
       dir: {logged_in:true, count:1}, servers:0, favorites:0,
-      ap: {active:false}, join: {state:joinState}
+      ap: {active:false}, join: {state:joinState}, ota
     });
     if (path.startsWith('/api/servers?')) return response(200, []);
     if (path === '/api/servers/export') return response(200, {});
     if (path === '/api/servers/import') return response(200, {settings:true, count:1});
     if (path === '/api/wifi') { joinState = 'ok'; return response(200, {}); }
+    if (path === '/api/ota/install') { ota = {...ota, state:'installing', percent:0}; return response(200, {ok:true}); }
     throw new Error('unexpected request: ' + path);
   }
 });
@@ -133,6 +134,24 @@ await elements.dl.onclick();
 assert.equal(downloads.length, 1);
 assert.equal(elements.config.hidden, true);
 assert.match(elements.bmsg.textContent, /current access code/);
+""", authorized=True)
+
+
+    def test_firmware_update_section_offers_an_available_release_and_installs_it(self):
+        run_page(r"""
+assert.equal(elements['s-ota'].hidden, true);
+ota = {layout_ok:true, state:'available', current:'3.4.1', latest:'v3.5.0', error:'', percent:-1};
+await page.refresh();
+assert.equal(elements['s-ota'].hidden, false);
+assert.match(elements.otainfo.innerHTML, /v3\.5\.0/);
+assert.equal(elements.otainst.hidden, false);
+assert.equal(elements.otainst.textContent, 'Install v3.5.0');
+await elements.otainst.onclick();
+await flush();
+assert.equal(calls.filter(call=>call.path === '/api/ota/install').length, 1);
+assert.equal(elements.otainst.hidden, true);
+assert.equal(elements.otacheck.disabled, true);
+assert.match(elements.otainfo.innerHTML, /installing… 0%/);
 """, authorized=True)
 
 
