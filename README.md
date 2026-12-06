@@ -185,6 +185,8 @@ scripts/build-upload-monitor.sh --tab5          # select M5Stack Tab5
 scripts/build-upload-monitor.sh --tdeck-plus    # select T-Deck Plus
 scripts/build-upload-monitor.sh --wio-tracker-l2  # select Wio Tracker L2
 scripts/build-upload-monitor.sh --tdisplay-p4   # explicitly select T-Display-P4
+scripts/build-upload-monitor.sh -Z             # CardputerZero: build the .deb, install on mike@basil
+scripts/build-upload-monitor.sh -Z --cz-host=user@host  # ... on another CardputerZero
 scripts/build-upload-monitor.sh --port /dev/cu.usbmodem1101
 scripts/build-upload-monitor.sh --just-build    # compile only, no board needed
 scripts/build-upload-monitor.sh --fullclean     # fullclean first
