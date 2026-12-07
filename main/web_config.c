@@ -845,7 +845,7 @@ static esp_err_t h_sd_export(httpd_req_t *req)
     }
     cJSON *root = cJSON_CreateObject();
     cJSON_AddStringToObject(root, "path", BACKUP_FILE_NAME);
-    cJSON_AddNumberToObject(root, "count", server_list_count());
+    cJSON_AddNumberToObject(root, "count", server_list_backup_count());
     cJSON_AddBoolToObject(root, "settings", true);
     return send_json(req, root);
 }

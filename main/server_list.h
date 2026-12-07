@@ -100,6 +100,8 @@ size_t server_list_search_from(const char *query, size_t skip, server_entry_t *o
 bool server_list_get(const char *call, server_entry_t *out);
 
 size_t server_list_favorite_count(void);
+// Favorite or hand-added entries: the ones a backup holds.
+size_t server_list_backup_count(void);
 
 // Marks or unmarks `call` as a favorite and saves the working list.
 esp_err_t server_list_set_favorite(const char *call, bool favorite);

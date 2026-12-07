@@ -538,6 +538,15 @@ size_t server_list_search_from(const char *query, size_t skip, server_entry_t *o
     return n;
 }
 
+size_t server_list_backup_count(void)
+{
+    size_t n = 0;
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    for (size_t i = 0; i < s_count; i++) n += s_list[i].favorite || s_list[i].manual;
+    xSemaphoreGive(s_lock);
+    return n;
+}
+
 size_t server_list_favorite_count(void)
 {
     size_t n = 0;

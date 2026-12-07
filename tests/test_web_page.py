@@ -128,7 +128,7 @@ assert.equal(upload.method, 'POST');
 assert.equal(upload.headers['Content-Type'], 'application/xml');
 assert.equal(upload.body, '<echolink-backup/>');
 assert.equal(upload.credentials, 'same-origin');
-assert.match(elements.bmsg.textContent, /Restored all settings and 1 servers/);
+assert.match(elements.bmsg.textContent, /Restored all settings and 1 favorite or added servers/);
 authorized = false;
 await elements.dl.onclick();
 assert.equal(downloads.length, 1);

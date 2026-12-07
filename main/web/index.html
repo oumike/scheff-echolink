@@ -338,20 +338,20 @@ $('upfile').onchange=async e=>{
   msg($('bmsg'),'busy','Importing '+f.name+'…');
   try{const r=await request('/api/servers/import',{method:'POST',headers:{'Content-Type':'application/xml'},body:await f.text()});
     const j=await r.json();
-    const done=j.settings?'Restored all settings and '+j.count+' servers.':'Imported '+j.count+' servers from a legacy file; settings were unchanged.';
+    const done=j.settings?'Restored all settings and '+j.count+' favorite or added servers.':'Imported '+j.count+' servers from a legacy file; settings were unchanged.';
     msg($('bmsg'),'ok',done+(j.reconnecting?' The device is reconnecting to the restored Wi-Fi network.':''));filled=false;refresh();loadServers()}
   catch(e){msg($('bmsg'),'err',e.message)}
 };
 $('sdx').onclick=async()=>{
   msg($('bmsg'),'busy','Writing to the SD card…');
-  try{const j=await api('/api/sd/export',{});msg($('bmsg'),'ok','Exported all settings and '+j.count+' servers to '+j.path+' on the SD card.')}
+  try{const j=await api('/api/sd/export',{});msg($('bmsg'),'ok','Exported all settings and '+j.count+' favorite or added servers to '+j.path+' on the SD card.')}
   catch(e){msg($('bmsg'),'err',e.message)}
 };
 $('sdi').onclick=async()=>{
   if(!confirm('Restore settings and favorites from the SD card backup?'))return;
   msg($('bmsg'),'busy','Reading the SD card…');
   try{const j=await api('/api/sd/import',{});
-    const done=j.settings?'Restored all settings and '+j.count+' servers from the SD card.':'Imported '+j.count+' servers from a legacy SD file; settings were unchanged.';
+    const done=j.settings?'Restored all settings and '+j.count+' favorite or added servers from the SD card.':'Imported '+j.count+' servers from a legacy SD file; settings were unchanged.';
     msg($('bmsg'),'ok',done+(j.reconnecting?' The device is reconnecting to the restored Wi-Fi network.':''));filled=false;refresh();loadServers()}
   catch(e){msg($('bmsg'),'err',e.message)}
 };
