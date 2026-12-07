@@ -352,7 +352,8 @@ static void key_down(uint8_t num, const char *cell)
     bool dd_open = is_type(f, &lv_dropdown_class) && lv_dropdown_is_open(f);
     char c = cell[0];
 
-    // ; . , / are the arrows with fn held, and on their own unless typing.
+    // ; . , / are the arrows with fn held, and on their own unless typing;
+    // - and = (+) likewise set the volume.
     if (s_fn || !in_text) {
         bool own = in_text || dd_open || is_type(f, &lv_slider_class);
         switch (c) {
@@ -360,13 +361,13 @@ static void key_down(uint8_t num, const char *cell)
         case '.': vertical(num, 1, dd_open); return;
         case ',': press(num, own ? LV_KEY_LEFT : LV_KEY_PREV); return;
         case '/': press(num, own ? LV_KEY_RIGHT : LV_KEY_NEXT); return;
+        case '=': volume_step(VOLUME_STEP); return;
+        case '-': volume_step(-VOLUME_STEP); return;
         default: break;
         }
     }
     if (s_fn) {
         switch (c) {
-        case '=': volume_step(VOLUME_STEP); return;
-        case '-': volume_step(-VOLUME_STEP); return;
         case K_BACKSPACE: if (in_text) press(num, LV_KEY_DEL); return;
         case '`': break;  // types `, below
         default: return;

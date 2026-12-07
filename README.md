@@ -111,8 +111,9 @@ most 100, and TLS frees its buffers between records.
 
 Keys follow the CardputerZero: the arrows are fn+; . , / (and plain ; . , /
 when no text field has focus), **`** is Back (fn+` types it, shift+` gives
-~), Tab / shift+Tab move between controls, fn+Backspace is delete, and
-fn+= / fn+- set the volume. The IMU and the expansion port stay off; nothing
+~), Tab / shift+Tab move between controls, fn+Backspace is delete, and the
+minus and = (+) keys set the volume when no text field has focus (fn+- /
+fn+= anywhere). The IMU and the expansion port stay off; nothing
 has been checked on a device yet.
 
 ## Hardware notes (Tab5)
