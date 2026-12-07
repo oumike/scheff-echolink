@@ -91,6 +91,14 @@ size_t server_list_get_bucket(char bucket, server_entry_t *out, size_t max);
 // (case-insensitive), or whose node number starts with it, into `out`.
 size_t server_list_search(const char *query, server_entry_t *out, size_t max);
 
+// As above, after skipping the first `skip` matches: lets callers page
+// through the list without a buffer for every match.
+size_t server_list_get_bucket_from(char bucket, size_t skip, server_entry_t *out, size_t max);
+size_t server_list_search_from(const char *query, size_t skip, server_entry_t *out, size_t max);
+
+// Copies the entry with callsign `call` (case-insensitive) into `out`.
+bool server_list_get(const char *call, server_entry_t *out);
+
 size_t server_list_favorite_count(void);
 
 // Marks or unmarks `call` as a favorite and saves the working list.

@@ -489,20 +489,32 @@ size_t server_list_count(void)
     return s_count;
 }
 
-size_t server_list_get_bucket(char bucket, server_entry_t *out, size_t max)
+size_t server_list_get_bucket_from(char bucket, size_t skip, server_entry_t *out, size_t max)
 {
     size_t n = 0;
     xSemaphoreTake(s_lock, portMAX_DELAY);
     for (size_t i = 0; i < s_count && n < max; i++) {
         bool match = bucket == SERVER_BUCKET_FAVORITES ? s_list[i].favorite
                                                        : server_list_bucket(s_list[i].call) == bucket;
-        if (match) out[n++] = s_list[i];
+        if (!match) continue;
+        if (skip) skip--;
+        else out[n++] = s_list[i];
     }
     xSemaphoreGive(s_lock);
     return n;
 }
 
+size_t server_list_get_bucket(char bucket, server_entry_t *out, size_t max)
+{
+    return server_list_get_bucket_from(bucket, 0, out, max);
+}
+
 size_t server_list_search(const char *query, server_entry_t *out, size_t max)
+{
+    return server_list_search_from(query, 0, out, max);
+}
+
+size_t server_list_search_from(const char *query, size_t skip, server_entry_t *out, size_t max)
 {
     size_t qlen = strlen(query);
     bool digits = qlen > 0;
@@ -518,7 +530,9 @@ size_t server_list_search(const char *query, server_entry_t *out, size_t max)
             snprintf(node, sizeof(node), "%lu", (unsigned long)e->node);
             match = !strncmp(node, query, qlen);
         }
-        if (match) out[n++] = *e;
+        if (!match) continue;
+        if (skip) skip--;
+        else out[n++] = *e;
     }
     xSemaphoreGive(s_lock);
     return n;
@@ -541,17 +555,13 @@ static server_entry_t *find_entry(const vec_t *vec, const char *call)
     return NULL;
 }
 
-static esp_err_t copy_list_locked(vec_t *copy, size_t extra)
+bool server_list_get(const char *call, server_entry_t *out)
 {
-    copy->n = s_count;
-    copy->cap = s_count + extra;
-#ifdef SERVER_LIST_MAX
-    if (copy->cap > SERVER_LIST_MAX) copy->cap = s_count > SERVER_LIST_MAX ? s_count : SERVER_LIST_MAX;
-#endif
-    copy->v = copy->cap ? heap_caps_malloc(copy->cap * sizeof(*copy->v), MALLOC_CAP_LARGE) : NULL;
-    ESP_RETURN_ON_FALSE(!copy->cap || copy->v, ESP_ERR_NO_MEM, TAG, "copy server list");
-    if (s_count) memcpy(copy->v, s_list, s_count * sizeof(*s_list));
-    return ESP_OK;
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    server_entry_t *e = find_entry(&(vec_t){s_list, s_count, s_cap}, call);
+    if (e) *out = *e;
+    xSemaphoreGive(s_lock);
+    return e != NULL;
 }
 
 // Publish edits only after their replacement file is safely on disk.
@@ -568,6 +578,14 @@ static esp_err_t commit_list_locked(vec_t *next)
     return err;
 }
 
+static void remove_at(server_entry_t *e)
+{
+    memmove(e, e + 1, (s_list + s_count - (e + 1)) * sizeof(*e));
+    s_count--;
+}
+
+// Edits are made in place and undone if the save fails: a copy of the whole
+// list doesn't fit in internal RAM on the low-memory boards.
 esp_err_t server_list_put(const char *orig_call, const server_entry_t *entry)
 {
     ESP_RETURN_ON_FALSE(s_mounted, ESP_ERR_INVALID_STATE, TAG, "storage not mounted");
@@ -575,40 +593,52 @@ esp_err_t server_list_put(const char *orig_call, const server_entry_t *entry)
                         ESP_ERR_INVALID_ARG, TAG, "invalid callsign");
 
     xSemaphoreTake(s_lock, portMAX_DELAY);
-    vec_t next = {0};
-    esp_err_t err = copy_list_locked(&next, 1);
-    if (err == ESP_OK) {
-        server_entry_t *slot = orig_call && orig_call[0] ? find_entry(&next, orig_call) : NULL;
-        bool is_new = !slot;
-        // Renaming onto another callsign replaces it without keeping duplicates.
-        server_entry_t *same = find_entry(&next, entry->call);
-        if (slot && same && same != slot) {
-            *same = next.v[--next.n];
-            if (slot == &next.v[next.n]) slot = same;
-        } else if (!slot) {
-            slot = same;
-        }
+    vec_t cur = {s_list, s_count, s_cap};
+    server_entry_t *slot = orig_call && orig_call[0] ? find_entry(&cur, orig_call) : NULL;
+    bool is_new = !slot;
+    server_entry_t *same = find_entry(&cur, entry->call);
+    // Renaming onto another callsign replaces it without keeping duplicates.
+    bool dropped = slot && same && same != slot;
+    server_entry_t dropped_entry = {0}, old = {0};
+    if (!slot) slot = same;
+    bool had_slot = slot != NULL;
+    esp_err_t err = ESP_OK;
+    if (had_slot) {
+        old = *slot;
+    } else {
 #ifdef SERVER_LIST_MAX
-        if (!slot && next.n >= SERVER_LIST_MAX) {
+        if (s_count >= SERVER_LIST_MAX) {
             ESP_LOGW(TAG, "list full (%d entries)", SERVER_LIST_MAX);
             err = ESP_ERR_NO_MEM;
-            goto out;
         }
 #endif
-        if (!slot) slot = &next.v[next.n++];
-
-        bool was_manual = !is_new && slot->manual;
+        if (err == ESP_OK && !reserve(s_count + 1)) err = ESP_ERR_NO_MEM;
+    }
+    if (err == ESP_OK) {
+        if (dropped) {
+            dropped_entry = *same;
+            size_t at = slot - s_list;
+            remove_at(same);
+            if (same < s_list + at) at--;
+            slot = &s_list[at];
+        }
+        if (!slot) slot = &s_list[s_count++];
+        bool was_manual = !is_new && old.manual;
         *slot = *entry;
         slot->manual = is_new || was_manual || entry->manual;
         if (slot->type == SERVER_OTHER) slot->type = type_from_call(slot->call);
-        qsort(next.v, next.n, sizeof(*next.v), entry_cmp);
-        err = commit_list_locked(&next);
+        qsort(s_list, s_count, sizeof(*s_list), entry_cmp);
+        err = save_file(s_path);
+        if (err != ESP_OK) {
+            cur = (vec_t){s_list, s_count, s_cap};
+            server_entry_t *e = find_entry(&cur, entry->call);
+            if (had_slot) *e = old;
+            else remove_at(e);
+            if (dropped) s_list[s_count++] = dropped_entry;
+            qsort(s_list, s_count, sizeof(*s_list), entry_cmp);
+        }
     }
-#ifdef SERVER_LIST_MAX
-out:
-#endif
     xSemaphoreGive(s_lock);
-    free(next.v);
     if (err == ESP_OK) notify_changed();
     return err;
 }
@@ -636,19 +666,20 @@ esp_err_t server_list_delete(const char *call)
 {
     ESP_RETURN_ON_FALSE(s_mounted, ESP_ERR_INVALID_STATE, TAG, "storage not mounted");
     xSemaphoreTake(s_lock, portMAX_DELAY);
-    vec_t next = {0};
-    esp_err_t err = copy_list_locked(&next, 0);
-    if (err == ESP_OK) {
-        server_entry_t *e = find_entry(&next, call);
-        err = ESP_ERR_NOT_FOUND;
-        if (e) {
-            memmove(e, e + 1, (next.v + next.n - (e + 1)) * sizeof(*e));
-            next.n--;
-            err = commit_list_locked(&next);
+    server_entry_t *e = find_entry(&(vec_t){s_list, s_count, s_cap}, call);
+    esp_err_t err = ESP_ERR_NOT_FOUND;
+    if (e) {
+        server_entry_t removed = *e;
+        size_t at = e - s_list;
+        remove_at(e);
+        err = save_file(s_path);
+        if (err != ESP_OK) {
+            memmove(&s_list[at + 1], &s_list[at], (s_count - at) * sizeof(*s_list));
+            s_list[at] = removed;
+            s_count++;
         }
     }
     xSemaphoreGive(s_lock);
-    free(next.v);
     if (err == ESP_OK) notify_changed();
     return err;
 }

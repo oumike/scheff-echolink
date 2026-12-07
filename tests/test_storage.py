@@ -467,6 +467,23 @@ int main(void) {
 }
 """, extra=["-lexpat"])
 
+    def test_bucket_and_search_pages_skip_earlier_matches(self):
+        self.run_storage(r"""
+int main(void) {
+    seed();
+    assert(server_list_import_buffer(
+        "<echolink-servers><server call='KA1-R' node='1'/><server call='KB2-R' node='2'/>"
+        "<server call='KC3-R' node='3'/><server call='W1X-L' node='4'/></echolink-servers>", NULL) == ESP_OK);
+    server_entry_t page[2];
+    assert(server_list_get_bucket_from('K', 0, page, 2) == 2 && !strcmp(page[1].call, "KB2-R"));
+    assert(server_list_get_bucket_from('K', 2, page, 2) == 1 && !strcmp(page[0].call, "KC3-R"));
+    assert(server_list_get_bucket_from('K', 3, page, 2) == 0);
+    assert(server_list_search_from("-R", 1, page, 2) == 2 && !strcmp(page[0].call, "KB2-R"));
+    assert(server_list_get("kc3-r", &page[0]) && page[0].node == 3 && !server_list_get("NONE", &page[0]));
+    free(s_list);
+}
+""")
+
     def test_failed_sd_export_preserves_last_good_backup(self):
         code = storage_program() + r"""
 typedef void httpd_req_t;
