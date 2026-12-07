@@ -110,6 +110,7 @@ int main(void) {
         text = source("main/el_directory.c")
         state = text[text.index("typedef enum { P_HEADER"): text.index("// Both guarded by s_io_lock.")]
         code = COMMON + header("main/el_directory.h") + state
+        code += "static volatile size_t s_fetch_done, s_fetch_total;\n"
         for signature in ("static bool is_digits(", "static bool call_eq(", "static void parse_data(",
                           "static void station_done(", "static void parse_line("):
             code += function("main/el_directory.c", signature)
@@ -129,6 +130,7 @@ int main(void) {
     FILE *f = tmpfile();
     dir_parse_t ps = feed((dir_parse_t){.out = f});
     assert(ps.state == P_DONE && ps.total == 4 && !ps.write_failed);
+    assert(s_fetch_total == 5 && s_fetch_done == 5);
 
     el_station_t recs[5];
     rewind(f);

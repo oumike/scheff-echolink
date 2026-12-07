@@ -58,10 +58,27 @@ static TickType_t s_miss_at;
 static el_station_t *s_list;
 static size_t s_count;
 #endif
+// Station-list download progress, read by the UI without a lock.
+static volatile bool s_fetching;
+static volatile size_t s_fetch_done, s_fetch_total;
 static volatile el_dir_status_t s_want = EL_DIR_ONLINE;
 static volatile el_dir_status_t s_status = EL_DIR_OFFLINE;
 static volatile bool s_logged_in;
 static volatile bool s_relogin;
+
+static void fetch_begin(void)
+{
+    s_fetch_done = s_fetch_total = 0;
+    s_fetching = true;
+}
+
+bool el_dir_fetch_progress(size_t *done, size_t *total)
+{
+    if (!s_fetching) return false;
+    *done = s_fetch_done;
+    *total = s_fetch_total;
+    return true;
+}
 
 static int dir_connect(void)
 {
@@ -265,13 +282,20 @@ esp_err_t el_dir_fetch_list(void)
     if (!buf) return ESP_ERR_NO_MEM;
 
     xSemaphoreTake(s_io_lock, portMAX_DELAY);
-    size_t got = 0;
+    size_t got = 0, lines = 0;
+    fetch_begin();
     int fd = dir_connect();
     if (fd >= 0) {
         if (send_all(fd, "s", 1)) {
             for (;;) {
                 int n = recv(fd, buf + got, LIST_MAX_BYTES - got, 0);
                 if (n <= 0) break;
+                for (int i = 0; i < n; i++) {
+                    if (buf[got + i] != '\n') continue;
+                    // "@@@", the count, then four lines a record.
+                    if (++lines == 2) s_fetch_total = strtoul(buf + 4, NULL, 10);
+                    else if (lines > 2 && !((lines - 2) % 4)) s_fetch_done = (lines - 2) / 4;
+                }
                 got += n;
                 if (got >= LIST_MAX_BYTES) break;
                 if (got >= 4 && !memcmp(buf + got - 4, "+++", 3)) break;
@@ -280,6 +304,7 @@ esp_err_t el_dir_fetch_list(void)
         }
         close(fd);
     }
+    s_fetching = false;
     xSemaphoreGive(s_io_lock);
 
     el_station_t *list = NULL;
@@ -329,6 +354,7 @@ static void station_done(dir_parse_t *ps, const char *ip)
 {
     if (!strcmp(ps->call, ".")) return;
     ps->records++;
+    s_fetch_done = ps->records;
     if (!strcmp(ps->call, " ")) {
         ESP_LOGW(TAG, "server: %s", ps->data);
         return;
@@ -354,6 +380,7 @@ static void parse_line(dir_parse_t *ps, char *line)
         ps->count = strtoul(line, &end, 10);
         if (!isdigit((unsigned char)*line) || *end || errno || !ps->count) ps->state = P_FAILED;
         else ps->state = P_RECORDS;
+        s_fetch_total = ps->count;
         break;
     }
     case P_RECORDS:
@@ -452,7 +479,9 @@ esp_err_t el_dir_fetch_list(void)
     xSemaphoreTake(s_io_lock, portMAX_DELAY);
     memset(ps, 0, sizeof(*ps));
     ps->out = out;
+    fetch_begin();
     bool ok = read_list(ps);
+    s_fetching = false;
     size_t total = ps->total;
     ps->out = NULL;
     xSemaphoreGive(s_io_lock);

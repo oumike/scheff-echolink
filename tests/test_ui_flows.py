@@ -45,6 +45,7 @@ net_join_result_t net_wifi_join(const char *ssid, const char *pass, uint32_t tim
 }
 void el_dir_relogin(void) {}
 bool el_dir_logged_in(void) { return true; }
+bool el_dir_fetch_progress(size_t *done, size_t *total) { return false; }
 size_t el_dir_count(void) { return 1; }
 bool el_dir_find(const char *call, el_station_t *out) {
     *out = (el_station_t){.node = 1234, .ip = inet_addr("192.0.2.2")};

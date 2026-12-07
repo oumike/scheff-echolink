@@ -31,7 +31,7 @@
 static const char LETTERS[] = "*ABCDEFGHIJKLMNOPQRSTUVWXYZ#";
 #define SEARCH_DEBOUNCE_MS 300
 
-static lv_obj_t *s_scr, *s_callsign, *s_status, *s_web, *s_letter, *s_list, *s_search, *s_kb;
+static lv_obj_t *s_scr, *s_callsign, *s_status, *s_progress, *s_web, *s_letter, *s_list, *s_search, *s_kb;
 static lv_timer_t *s_search_timer;
 static server_entry_t s_menu_entry;  // the entry a long press opened the menu for
 static lv_timer_t *s_status_timer;
@@ -56,6 +56,15 @@ static void refresh_list(void);
 static void update_status(lv_timer_t *t)
 {
     ui_web_hint_update(s_web);
+    size_t done, total;
+    bool fetching = net_wifi_has_ip() && el_dir_fetch_progress(&done, &total);
+    if (fetching) {
+        lv_bar_set_range(s_progress, 0, total ? (int32_t)total : 1);
+        lv_bar_set_value(s_progress, total ? (int32_t)(done < total ? done : total) : 0, LV_ANIM_OFF);
+        lv_obj_remove_flag(s_progress, LV_OBJ_FLAG_HIDDEN);
+    } else {
+        lv_obj_add_flag(s_progress, LV_OBJ_FLAG_HIDDEN);
+    }
     if (!net_wifi_has_ip()) {
         lv_label_set_text_fmt(s_status, LV_SYMBOL_WIFI " Connecting to %s...", g_settings.wifi_ssid);
         lv_obj_set_style_text_color(s_status, UI_COLOR_WARN, 0);
@@ -65,6 +74,14 @@ static void update_status(lv_timer_t *t)
     } else if (!el_dir_logged_in()) {
         lv_label_set_text_fmt(s_status, "Logging in to EchoLink as %s...", g_settings.callsign);
         lv_obj_set_style_text_color(s_status, UI_COLOR_WARN, 0);
+    } else if (fetching) {
+        if (total) {
+            lv_label_set_text_fmt(s_status, LV_SYMBOL_DOWNLOAD " Loading station list: %u of %u",
+                                  (unsigned)(done < total ? done : total), (unsigned)total);
+        } else {
+            lv_label_set_text(s_status, LV_SYMBOL_DOWNLOAD " Loading station list...");
+        }
+        lv_obj_set_style_text_color(s_status, UI_COLOR_MUTED, 0);
     } else if (!server_list_count()) {
         lv_label_set_text_fmt(s_status, LV_SYMBOL_OK " %s online  -  %u stations in directory, no servers saved yet",
                               g_settings.callsign, (unsigned)el_dir_count());
@@ -479,6 +496,12 @@ void ui_home_show(void)
         lv_obj_set_style_pad_hor(wifi, UI_PAD * 2, 0);
         lv_obj_set_style_text_font(lv_obj_get_child(wifi, 0), UI_FONT_SMALL, 0);
         s_status = ui_label(col, "", UI_FONT_SMALL, UI_COLOR_MUTED);
+        s_progress = lv_bar_create(col);
+        lv_obj_set_size(s_progress, LV_PCT(100), 6);
+        lv_obj_set_style_bg_color(s_progress, UI_COLOR_PANEL, LV_PART_MAIN);
+        lv_obj_set_style_bg_opa(s_progress, LV_OPA_COVER, LV_PART_MAIN);
+        lv_obj_set_style_bg_color(s_progress, UI_COLOR_ACCENT, LV_PART_INDICATOR);
+        lv_obj_add_flag(s_progress, LV_OBJ_FLAG_HIDDEN);
         s_web = ui_label(col, "", UI_FONT_SMALL, UI_COLOR_MUTED);
     #if UI_HW_KEYBOARD
         lv_obj_add_flag(s_web, LV_OBJ_FLAG_HIDDEN);  // the Account screen shows it

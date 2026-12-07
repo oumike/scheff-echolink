@@ -27,6 +27,7 @@ static lv_font_t lv_font_montserrat_28, lv_font_montserrat_36;
 #define LV_SYMBOL_CLOSE "[close]"
 #define LV_SYMBOL_PLUS "[plus]"
 #define LV_SYMBOL_OK "[ok]"
+#define LV_SYMBOL_DOWNLOAD "[download]"
 #define LV_SYMBOL_SAVE "[save]"
 #define LV_SYMBOL_LEFT "[left]"
 #define LV_SYMBOL_RIGHT "[right]"
@@ -119,6 +120,9 @@ static lv_obj_t *host_create(lv_obj_t *parent, int kind)
 #define lv_dropdown_create(p) lv_obj_create(p)
 #define lv_slider_create(p) lv_obj_create(p)
 #define lv_spinner_create(p) lv_obj_create(p)
+#define lv_bar_create(p) lv_obj_create(p)
+#define lv_bar_set_range(o, ...) host_object(o)
+#define lv_bar_set_value(o, ...) host_object(o)
 #define lv_layer_top() (&host_top)
 #define lv_screen_active() host_active
 

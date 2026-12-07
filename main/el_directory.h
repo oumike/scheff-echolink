@@ -39,6 +39,9 @@ bool el_dir_logged_in(void);
 // Synchronous; can take several seconds. Safe to call from the console.
 esp_err_t el_dir_login(el_dir_status_t status);
 esp_err_t el_dir_fetch_list(void);
+// While the station list downloads, reports how many records have arrived
+// of `total` (0 until the directory sends the count) and returns true.
+bool el_dir_fetch_progress(size_t *done, size_t *total);
 
 size_t el_dir_count(void);
 // Look up by callsign (case-insensitive, "*" optional for conferences) or by
