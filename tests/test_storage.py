@@ -222,7 +222,7 @@ int main(void) {
 }
 """)
 
-    def test_complete_backup_can_intentionally_restore_empty_list(self):
+    def test_complete_backup_with_no_servers_keeps_list(self):
         self.run_storage(r"""
 int main(void) {
     seed();
@@ -235,7 +235,7 @@ int main(void) {
     assert(!strcmp(restored.callsign, "N0TEST") && restored.volume == 70);
     size_t count = 99;
     assert(server_list_import_buffer(backup, &count) == ESP_OK && count == 0);
-    assert(server_list_count() == 0);
+    assert_original();
     assert(server_list_import_buffer("<echolink-servers/>", NULL) == ESP_ERR_NOT_FOUND);
     free(s_list);
 }
@@ -330,6 +330,7 @@ static esp_err_t collect(void *ctx, const char *data, size_t n) {
 }
 int main(void) {
     seed();
+    s_list[0].favorite = true;
     fail_reads = true;
     esp_err_t err = backup_write(collect, NULL);
     /* Either report the read failure, or export the intact in-memory snapshot. */
@@ -374,8 +375,8 @@ static esp_err_t collect(void *ctx, const char *data, size_t n) {
 int main(void) {
     seed();
     assert(server_list_import_buffer(
-        "<echolink-servers><server call='KEEP-R' node='10'/>"
-        "<server call='OLD-L' node='11'/></echolink-servers>", NULL) == ESP_OK);
+        "<echolink-servers><server call='KEEP-R' node='10' favorite='true'/>"
+        "<server call='OLD-L' node='11' manual='true'/></echolink-servers>", NULL) == ESP_OK);
     assert(backup_write(collect, NULL) == ESP_OK);
     assert(strstr(exported, "KEEP-R") && strstr(exported, "OLD-L") && !strstr(exported, "NEW-R"));
     server_entry_t entry;
@@ -420,6 +421,51 @@ int main(void) {
     free(s_list);
 }
 """)
+
+    def test_backup_exports_favorites_and_manual_and_restore_merges(self):
+        for low in ("", "#define EL_LOW_MEMORY 1\n"):
+            with self.subTest(low_memory=bool(low)):
+                run_c(low + storage_program() + r"""
+static char exported[8192];
+static esp_err_t collect(void *ctx, const char *data, size_t n) {
+    size_t used = strlen(exported);
+    assert(used + n < sizeof(exported));
+    memcpy(exported + used, data, n);
+    exported[used + n] = 0;
+    return ESP_OK;
+}
+int main(void) {
+    seed();
+    assert(server_list_import_buffer(
+        "<echolink-servers><server call='KEEP-R' node='10'/>"
+        "<server call='FAV-L' node='11' favorite='true'/>"
+        "<server call='MINE-R' node='12' desc='mine' manual='true'/>"
+        "<server call='PLAIN-L' node='13'/></echolink-servers>", NULL) == ESP_OK);
+    assert(backup_write(collect, NULL) == ESP_OK);
+    assert(strstr(exported, "FAV-L") && strstr(exported, "MINE-R"));
+    assert(!strstr(exported, "KEEP-R") && !strstr(exported, "PLAIN-L"));
+
+    /* Restore onto a list that lost the favorite and the manual entry. */
+    assert(server_list_import_buffer(
+        "<echolink-servers><server call='KEEP-R' node='10'/>"
+        "<server call='FAV-L' node='11'/>"
+        "<server call='MINE-R' node='99' desc='directory'/></echolink-servers>", NULL) == ESP_OK);
+    size_t count;
+    assert(server_list_import_buffer(exported, &count) == ESP_OK && count == 2);
+    assert(server_list_count() == 3);
+    server_entry_t e;
+    assert(server_list_search("KEEP-R", &e, 1) == 1 && !e.favorite);
+    assert(server_list_search("FAV-L", &e, 1) == 1 && e.favorite);
+    assert(server_list_search("MINE-R", &e, 1) == 1 && e.manual && e.node == 12 && !strcmp(e.desc, "mine"));
+    assert(load_file(SERVER_LIST_PATH) == ESP_OK && server_list_count() == 3);
+
+    /* A missing entry is added. */
+    assert(server_list_delete("FAV-L") == ESP_OK);
+    assert(server_list_import_buffer(exported, NULL) == ESP_OK);
+    assert(server_list_search("FAV-L", &e, 1) == 1 && e.favorite && server_list_count() == 3);
+    free(s_list);
+}
+""", extra=["-lexpat"])
 
     def test_failed_sd_export_preserves_last_good_backup(self):
         code = storage_program() + r"""

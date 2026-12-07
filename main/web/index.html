@@ -334,7 +334,7 @@ $('dl').onclick=async()=>{
 $('up').onclick=()=>$('upfile').click();
 $('upfile').onchange=async e=>{
   const f=e.target.files[0];e.target.value='';
-  if(!f||!confirm('Restore settings and replace the server list from '+f.name+'?'))return;
+  if(!f||!confirm('Import '+f.name+'? A backup restores settings and favorites; a server-list file replaces the list.'))return;
   msg($('bmsg'),'busy','Importing '+f.name+'…');
   try{const r=await request('/api/servers/import',{method:'POST',headers:{'Content-Type':'application/xml'},body:await f.text()});
     const j=await r.json();
@@ -348,7 +348,7 @@ $('sdx').onclick=async()=>{
   catch(e){msg($('bmsg'),'err',e.message)}
 };
 $('sdi').onclick=async()=>{
-  if(!confirm('Restore settings and replace the server list from the SD card backup?'))return;
+  if(!confirm('Restore settings and favorites from the SD card backup?'))return;
   msg($('bmsg'),'busy','Reading the SD card…');
   try{const j=await api('/api/sd/import',{});
     const done=j.settings?'Restored all settings and '+j.count+' servers from the SD card.':'Imported '+j.count+' servers from a legacy SD file; settings were unchanged.';

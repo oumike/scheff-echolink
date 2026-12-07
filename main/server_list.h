@@ -105,11 +105,11 @@ esp_err_t server_list_put(const char *orig_call, const server_entry_t *entry);
 // Removes the entry with callsign `call` from the working list.
 esp_err_t server_list_delete(const char *call);
 
-// Replaces the working list with the <server> entries in `xml` (a file in the
-// format above, or a complete backup) and saves it. Empty legacy lists return
-// ESP_ERR_NOT_FOUND; complete backups can intentionally restore an empty list.
-// Validation or write failures leave the active list unchanged. The default
-// file is never touched.
+// Loads the <server> entries in `xml` and saves the list. A legacy server-list
+// file replaces the working list (an empty one returns ESP_ERR_NOT_FOUND); a
+// complete backup, which holds only favorites and manual entries, is merged
+// in: its stations become favorites and missing ones are added. Validation
+// failures leave the list unchanged. The default file is never touched.
 esp_err_t server_list_import_buffer(const char *xml, size_t *count);
 esp_err_t server_list_import_file(const char *path, size_t *count);
 
@@ -117,8 +117,9 @@ esp_err_t server_list_import_file(const char *path, size_t *count);
 esp_err_t server_list_export_file(const char *path);
 
 typedef esp_err_t (*server_list_write_cb_t)(void *ctx, const char *data, size_t len);
-// Streams <server> elements from a consistent RAM snapshot, without holding
-// the list lock or a FAT file open during a potentially slow network transfer.
+// Streams the favorite and manual <server> elements for a backup: from a RAM
+// snapshot where there is room (so a slow network transfer doesn't hold the
+// list lock), otherwise under the lock.
 esp_err_t server_list_export_entries(server_list_write_cb_t write, void *ctx);
 
 // Registers a callback run (from the caller's task) whenever the list changes.

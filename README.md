@@ -385,8 +385,10 @@ The page also manages servers:
   updates straight away.
 - **Backup:**
   - **Download complete backup** saves `scheff-echolink-backup.xml` to your
-    computer. It includes every persisted setting and the working server list.
-  - **Import a backup** restores those settings and replaces the server list.
+    computer. It includes every persisted setting, your favorite stations and any
+    servers you added by hand.
+  - **Import a backup** restores those settings and merges its stations into
+    the server list.
     Legacy `echolink-servers.xml` files remain importable and leave settings
     unchanged.
   - **Export to SD card** and **Import from SD card** use
@@ -395,12 +397,12 @@ The page also manages servers:
     rename.
 
   The complete backup includes Wi-Fi and EchoLink passwords in readable form,
-  so store it securely. Favorites are saved in the file (`favorite="true"`),
-  so they travel with exports and imports. An import replaces the working
-  list; the default list is never touched. Complete backups may contain an
-  empty server list; legacy files with no `<server>` entries are rejected.
-  Imports validate the complete XML before applying changes. Failed server-list
-  writes retain the active list, and failed SD exports retain the previous backup.
+  so store it securely. Restoring a backup keeps the current list: its
+  stations are marked as favorites (hand-added ones with their saved details)
+  and any that are missing are added. A legacy server-list file replaces the
+  working list instead; the default list is never touched. Legacy files with
+  no `<server>` entries are rejected. Imports validate the complete XML before
+  applying changes, and failed SD exports retain the previous backup.
 
 - **Firmware update** (ESP32 boards): the installed and latest versions, and
   buttons to check for and install an update; see

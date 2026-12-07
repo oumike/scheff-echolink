@@ -350,15 +350,24 @@ server_type_t server_list_type(const char *call)
     return type_from_call(call);
 }
 
-// Keeps any manual entries made before the first download; returns how many.
+// Keeps any manual or favorite entries (made or restored before the first
+// download); returns how many.
 static size_t keep_manual(void)
 {
     size_t kept = 0;
     for (size_t i = 0; i < s_count; i++) {
-        if (s_list[i].manual) s_list[kept++] = s_list[i];
+        if (s_list[i].manual || s_list[i].favorite) s_list[kept++] = s_list[i];
     }
     s_count = kept;
     return kept;
+}
+
+static bool kept_has(size_t kept, const char *call)
+{
+    for (size_t i = 0; i < kept; i++) {
+        if (!strcasecmp(s_list[i].call, call)) return true;
+    }
+    return false;
 }
 
 static void add_station(const el_station_t *st, server_type_t t)
@@ -420,6 +429,7 @@ void server_list_on_directory(const el_station_t *stations, size_t count)
     for (size_t i = 0; i < count; i++) {
         server_type_t t = type_from_call(stations[i].call);
         if (t == SERVER_OTHER) continue;  // individual stations
+        if (kept_has(kept, stations[i].call)) continue;
         if (!reserve(s_count + 1)) break;
         add_station(&stations[i], t);
     }
@@ -464,7 +474,7 @@ void server_list_on_directory_file(const char *path)
     while (want && (got = fread(chunk, sizeof(chunk[0]), 8, f)) > 0) {
         for (size_t i = 0; i < got; i++) {
             server_type_t t = type_from_call(chunk[i].call);
-            if (t == SERVER_OTHER || !quota[t]) continue;
+            if (t == SERVER_OTHER || !quota[t] || kept_has(kept, chunk[i].call)) continue;
             quota[t]--;
             add_station(&chunk[i], t);
         }
@@ -607,18 +617,17 @@ esp_err_t server_list_set_favorite(const char *call, bool favorite)
 {
     ESP_RETURN_ON_FALSE(s_mounted, ESP_ERR_INVALID_STATE, TAG, "storage not mounted");
     xSemaphoreTake(s_lock, portMAX_DELAY);
-    vec_t next = {0};
-    esp_err_t err = copy_list_locked(&next, 0);
-    if (err == ESP_OK) {
-        server_entry_t *e = find_entry(&next, call);
-        err = ESP_ERR_NOT_FOUND;
-        if (e) {
-            e->favorite = favorite;
-            err = commit_list_locked(&next);
-        }
+    // In place, undone if the save fails: a copy of the whole list doesn't fit
+    // in internal RAM on the low-memory boards.
+    server_entry_t *e = find_entry(&(vec_t){s_list, s_count, s_cap}, call);
+    esp_err_t err = ESP_ERR_NOT_FOUND;
+    if (e) {
+        bool was = e->favorite;
+        e->favorite = favorite;
+        err = was == favorite ? ESP_OK : save_file(s_path);
+        if (err != ESP_OK) e->favorite = was;
     }
     xSemaphoreGive(s_lock);
-    free(next.v);
     if (err == ESP_OK) notify_changed();
     return err;
 }
@@ -644,6 +653,49 @@ esp_err_t server_list_delete(const char *call)
     return err;
 }
 
+// A backup holds only favorites and manual entries, so restoring one merges
+// it into the list: its stations become favorites (manual ones with their
+// saved details), missing ones are added, and nothing else is removed. Done
+// in place, as there is no room for a copy on the low-memory boards; if the
+// save fails, the merged list is saved with the next change.
+static esp_err_t merge_locked(const vec_t *in)
+{
+    vec_t cur = {s_list, s_count, s_cap};
+    size_t extra = 0;
+    for (size_t i = 0; i < in->n; i++) extra += !find_entry(&cur, in->v[i].call);
+#ifdef SERVER_LIST_MAX
+    // Make room by dropping plain directory entries, from the end.
+    for (size_t i = s_count; i-- > 0 && s_count + extra > SERVER_LIST_MAX;) {
+        if (s_list[i].manual || s_list[i].favorite) continue;
+        memmove(&s_list[i], &s_list[i + 1], (s_count - i - 1) * sizeof(*s_list));
+        s_count--;
+    }
+    if (s_count + extra > SERVER_LIST_MAX) return ESP_ERR_NO_MEM;
+#endif
+    if (extra && !reserve(s_count + extra)) return ESP_ERR_NO_MEM;
+    for (size_t i = 0; i < in->n; i++) {
+        const server_entry_t *src = &in->v[i];
+        cur = (vec_t){s_list, s_count, s_cap};
+        server_entry_t *e = find_entry(&cur, src->call);
+        if (!e) {
+            s_list[s_count] = *src;
+            if (s_list[s_count].type == SERVER_OTHER) s_list[s_count].type = type_from_call(src->call);
+            s_count++;
+            continue;
+        }
+        if (src->manual) {
+            bool favorite = e->favorite;
+            *e = *src;
+            if (e->type == SERVER_OTHER) e->type = type_from_call(e->call);
+            e->favorite = favorite || src->favorite;
+        } else {
+            e->favorite = e->favorite || src->favorite;
+        }
+    }
+    qsort(s_list, s_count, sizeof(*s_list), entry_cmp);
+    return save_file(s_path);
+}
+
 esp_err_t server_list_import_buffer(const char *xml, size_t *count)
 {
     ESP_RETURN_ON_FALSE(s_mounted, ESP_ERR_INVALID_STATE, TAG, "storage not mounted");
@@ -658,7 +710,13 @@ esp_err_t server_list_import_buffer(const char *xml, size_t *count)
         return err;
     }
     xSemaphoreTake(s_lock, portMAX_DELAY);
-    err = commit_list_locked(&vec);
+    if (backup) {
+        err = merge_locked(&vec);
+        free(vec.v);
+        vec.v = NULL;
+    } else {
+        err = commit_list_locked(&vec);
+    }
     xSemaphoreGive(s_lock);
     if (err != ESP_OK) {
         free(vec.v);
@@ -693,20 +751,46 @@ esp_err_t server_list_export_file(const char *path)
     return err;
 }
 
+// Backups keep what the directory can't give back: favorites and servers
+// added by hand.
+static bool backed_up(const server_entry_t *e)
+{
+    return e->favorite || e->manual;
+}
+
 esp_err_t server_list_export_entries(server_list_write_cb_t write, void *ctx)
 {
     ESP_RETURN_ON_FALSE(s_mounted, ESP_ERR_INVALID_STATE, TAG, "storage not mounted");
     ESP_RETURN_ON_FALSE(write, ESP_ERR_INVALID_ARG, TAG, "missing backup writer");
     xSemaphoreTake(s_lock, portMAX_DELAY);
     size_t count = s_count;
-    server_entry_t *snapshot = count ? heap_caps_malloc(count * sizeof(*snapshot), MALLOC_CAP_LARGE) : NULL;
-    if (count && snapshot) memcpy(snapshot, s_list, count * sizeof(*snapshot));
+#if EL_LOW_MEMORY
+    // No room for a copy of the list in internal RAM: write it under the
+    // lock, as save_file() does.
+    esp_err_t err = ESP_OK;
+    for (size_t i = 0; i < count && err == ESP_OK; i++) {
+        if (backed_up(&s_list[i])) err = write_server_entry(write, ctx, &s_list[i]);
+    }
+    xSemaphoreGive(s_lock);
+    return err;
+#else
+    size_t n = 0;
+    for (size_t i = 0; i < count; i++) n += backed_up(&s_list[i]);
+    server_entry_t *snapshot = n ? heap_caps_malloc(n * sizeof(*snapshot), MALLOC_CAP_LARGE) : NULL;
+    if (snapshot) {
+        n = 0;
+        for (size_t i = 0; i < count; i++) {
+            if (backed_up(&s_list[i])) snapshot[n++] = s_list[i];
+        }
+    }
+    count = n;
     xSemaphoreGive(s_lock);
     ESP_RETURN_ON_FALSE(!count || snapshot, ESP_ERR_NO_MEM, TAG, "allocate backup snapshot");
     esp_err_t err = ESP_OK;
     for (size_t i = 0; i < count && err == ESP_OK; i++) err = write_server_entry(write, ctx, &snapshot[i]);
     free(snapshot);
     return err;
+#endif
 }
 
 void server_list_set_changed_cb(void (*cb)(void))
