@@ -106,21 +106,12 @@ int main(void) {
 """
         run_c(code)
 
-    def test_low_memory_directory_writes_station_file_and_snapshot(self):
+    def test_low_memory_directory_writes_station_file(self):
         text = source("main/el_directory.c")
         state = text[text.index("typedef enum { P_HEADER"): text.index("// Both guarded by s_io_lock.")]
-        code = COMMON + header("main/el_directory.h") + r"""
-typedef enum { SERVER_CONFERENCE, SERVER_LINK, SERVER_REPEATER, SERVER_OTHER } server_type_t;
-static server_type_t server_list_type(const char *call) {
-    size_t n = strlen(call);
-    if (call[0] == '*') return SERVER_CONFERENCE;
-    if (n > 2 && call[n - 2] == '-') return call[n - 1] == 'L' ? SERVER_LINK : SERVER_REPEATER;
-    return SERVER_OTHER;
-}
-#define SERVER_LIST_MAX 1
-""" + state
+        code = COMMON + header("main/el_directory.h") + state
         for signature in ("static bool is_digits(", "static bool call_eq(", "static void parse_data(",
-                          "static void keep_snapshot(", "static void station_done(", "static void parse_line("):
+                          "static void station_done(", "static void parse_line("):
             code += function("main/el_directory.c", signature)
         code += r"""
 static const char *lines[] = {"@@@", "5", ".", "", "", "", "W1AW-R", "Repeater [ON 12:34]", "10", "192.0.2.1",
@@ -135,12 +126,9 @@ static dir_parse_t feed(dir_parse_t ps) {
     return ps;
 }
 int main(void) {
-    el_station_t snap[SERVER_LIST_MAX];
     FILE *f = tmpfile();
-    dir_parse_t ps = feed((dir_parse_t){.out = f, .snap = snap});
+    dir_parse_t ps = feed((dir_parse_t){.out = f});
     assert(ps.state == P_DONE && ps.total == 4 && !ps.write_failed);
-    // The one snapshot slot goes to the conference.
-    assert(ps.snap_n == 1 && !strcmp(snap[0].call, "*CONF*") && !strcmp(snap[0].desc, "Conference"));
 
     el_station_t recs[5];
     rewind(f);

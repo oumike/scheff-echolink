@@ -146,6 +146,42 @@ int main(void) {
 }
 """, extra=["-lexpat"])
 
+    def test_low_memory_snapshot_from_station_file_prefers_conferences_then_links(self):
+        run_c("#define EL_LOW_MEMORY 1\n" + storage_program() + r"""
+static void add(FILE *f, const char *fmt, int i) {
+    el_station_t st = {0};
+    snprintf(st.call, sizeof(st.call), fmt, i);
+    st.node = 1000 + i;
+    assert(fwrite(&st, sizeof(st), 1, f) == 1);
+}
+int main(void) {
+    unlink(SERVER_LIST_DEFAULT_PATH);
+    unlink(SERVER_LIST_PATH);
+    assert(server_list_init() == ESP_OK);
+    FILE *f = fopen("stations.bin", "wb");
+    assert(f);
+    for (int i = 0; i < 150; i++) add(f, "R%d-R", i);
+    for (int i = 0; i < 50; i++) add(f, "N%dCALL", i);
+    for (int i = 0; i < 100; i++) add(f, "L%d-L", i);
+    for (int i = 0; i < 10; i++) add(f, "*CONF%d*", i);
+    fclose(f);
+
+    server_list_on_directory_file("stations.bin");
+    assert(server_list_count() == SERVER_LIST_MAX);
+    int conf = 0, link = 0, rpt = 0;
+    for (size_t i = 0; i < s_count; i++) {
+        conf += s_list[i].type == SERVER_CONFERENCE;
+        link += s_list[i].type == SERVER_LINK;
+        rpt += s_list[i].type == SERVER_REPEATER;
+    }
+    assert(conf == 10 && link == 100 && rpt == SERVER_LIST_MAX - 110);
+    struct stat sb;
+    assert(stat(SERVER_LIST_DEFAULT_PATH, &sb) == 0 && !server_list_wants_directory());
+    unlink("stations.bin");
+    free(s_list);
+}
+""", extra=["-lexpat"])
+
     def test_headerless_legacy_xml_is_safe_and_preserves_attributes(self):
         self.run_storage(r"""
 int main(void) {

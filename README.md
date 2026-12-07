@@ -106,7 +106,9 @@ S3's internal RAM and the build uses `partitions_8mb.csv` (see
 `echolink/stations.bin` on the microSD card, or to the `storage` partition
 without one, and looking a station up reads through that file. The list is
 refreshed every 15 minutes on a card and hourly on the partition, to spare
-the flash. The server list holds at most 200 nodes, the letter lists show at
+the flash. The server list holds at most 200 nodes (fewer if internal RAM is
+short), taken from that file after the first download: conferences first,
+then links, then repeaters. The letter lists show at
 most 100, and TLS frees its buffers between records.
 
 Keys follow the CardputerZero: the arrows are fn+; . , / (and plain ; . , /

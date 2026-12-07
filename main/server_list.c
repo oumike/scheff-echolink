@@ -350,33 +350,35 @@ server_type_t server_list_type(const char *call)
     return type_from_call(call);
 }
 
-void server_list_on_directory(const el_station_t *stations, size_t count)
+// Keeps any manual entries made before the first download; returns how many.
+static size_t keep_manual(void)
 {
-    if (!server_list_wants_directory()) return;
-
-    xSemaphoreTake(s_lock, portMAX_DELAY);
-    // Keep any manual entries made before the first download.
     size_t kept = 0;
     for (size_t i = 0; i < s_count; i++) {
         if (s_list[i].manual) s_list[kept++] = s_list[i];
     }
     s_count = kept;
+    return kept;
+}
 
-    for (size_t i = 0; i < count; i++) {
-        server_type_t t = type_from_call(stations[i].call);
-        if (t == SERVER_OTHER) continue;  // individual stations
-        if (!reserve(s_count + 1)) break;
-        server_entry_t *e = &s_list[s_count++];
-        memset(e, 0, sizeof(*e));
-        strlcpy(e->call, stations[i].call, sizeof(e->call));
-        strlcpy(e->desc, stations[i].desc, sizeof(e->desc));
-        e->node = stations[i].node;
-        e->ip = stations[i].ip;
-        e->type = t;
-    }
+static void add_station(const el_station_t *st, server_type_t t)
+{
+    server_entry_t *e = &s_list[s_count++];
+    memset(e, 0, sizeof(*e));
+    strlcpy(e->call, st->call, sizeof(e->call));
+    strlcpy(e->desc, st->desc, sizeof(e->desc));
+    e->node = st->node;
+    e->ip = st->ip;
+    e->type = t;
+}
+
+// Sorts and saves the list just filled from the directory. Called with s_lock
+// held; releases it.
+static void finish_directory(size_t kept, size_t stations)
+{
     qsort(s_list, s_count, sizeof(*s_list), entry_cmp);
     size_t nodes = s_count - kept;
-    ESP_LOGI(TAG, "directory: %u stations, %u conferences/links/repeaters", (unsigned)count, (unsigned)nodes);
+    ESP_LOGI(TAG, "directory: %u stations, %u conferences/links/repeaters", (unsigned)stations, (unsigned)nodes);
     if (!nodes) {
         // Don't freeze an empty snapshot as the default; try the next list.
         xSemaphoreGive(s_lock);
@@ -385,25 +387,92 @@ void server_list_on_directory(const el_station_t *stations, size_t count)
 
     // The default holds the directory snapshot only; manual entries live in
     // the working copy.
-    server_entry_t *all = s_list;
-    size_t all_count = s_count;
-    server_entry_t *snap = heap_caps_malloc((all_count ? all_count : 1) * sizeof(*snap), MALLOC_CAP_LARGE);
-    if (snap) {
-        size_t n = 0;
-        for (size_t i = 0; i < all_count; i++) {
-            if (!all[i].manual) snap[n++] = all[i];
-        }
-        s_list = snap;
-        s_count = n;
+    if (!kept) {
         save_file(s_default_path);
-        s_list = all;
-        s_count = all_count;
-        free(snap);
+    } else {
+        server_entry_t *all = s_list;
+        size_t all_count = s_count;
+        server_entry_t *snap = heap_caps_malloc(all_count * sizeof(*snap), MALLOC_CAP_LARGE);
+        if (snap) {
+            size_t n = 0;
+            for (size_t i = 0; i < all_count; i++) {
+                if (!all[i].manual) snap[n++] = all[i];
+            }
+            s_list = snap;
+            s_count = n;
+            save_file(s_default_path);
+            s_list = all;
+            s_count = all_count;
+            free(snap);
+        }
     }
     save_file(s_path);
     xSemaphoreGive(s_lock);
     notify_changed();
 }
+
+void server_list_on_directory(const el_station_t *stations, size_t count)
+{
+    if (!server_list_wants_directory()) return;
+
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    size_t kept = keep_manual();
+    for (size_t i = 0; i < count; i++) {
+        server_type_t t = type_from_call(stations[i].call);
+        if (t == SERVER_OTHER) continue;  // individual stations
+        if (!reserve(s_count + 1)) break;
+        add_station(&stations[i], t);
+    }
+    finish_directory(kept, count);
+}
+
+#if EL_LOW_MEMORY
+// Reads the station file (el_station_t records) twice: once to count the
+// conferences, links and repeaters, then to keep as many as fit, in that
+// order of preference. One allocation, sized up front, so the list doesn't
+// need a doubling realloc in a nearly full heap.
+void server_list_on_directory_file(const char *path)
+{
+    if (!server_list_wants_directory()) return;
+    FILE *f = fopen(path, "rb");
+    if (!f) return;
+
+    el_station_t chunk[8];
+    size_t got, stations = 0, have[SERVER_OTHER] = {0};
+    while ((got = fread(chunk, sizeof(chunk[0]), 8, f)) > 0) {
+        for (size_t i = 0; i < got; i++) {
+            server_type_t t = type_from_call(chunk[i].call);
+            if (t != SERVER_OTHER) have[t]++;
+        }
+        stations += got;
+    }
+
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    size_t kept = keep_manual();
+    size_t want = have[SERVER_CONFERENCE] + have[SERVER_LINK] + have[SERVER_REPEATER];
+    if (want > SERVER_LIST_MAX - kept) want = SERVER_LIST_MAX - kept;
+    // Shrink the list until it fits in what the heap has left.
+    while (want && !reserve(kept + want)) want = want * 3 / 4;
+
+    size_t quota[SERVER_OTHER];
+    size_t left = want;
+    for (int t = SERVER_CONFERENCE; t < SERVER_OTHER; t++) {
+        quota[t] = have[t] < left ? have[t] : left;
+        left -= quota[t];
+    }
+    rewind(f);
+    while (want && (got = fread(chunk, sizeof(chunk[0]), 8, f)) > 0) {
+        for (size_t i = 0; i < got; i++) {
+            server_type_t t = type_from_call(chunk[i].call);
+            if (t == SERVER_OTHER || !quota[t]) continue;
+            quota[t]--;
+            add_station(&chunk[i], t);
+        }
+    }
+    fclose(f);
+    finish_directory(kept, stations);
+}
+#endif
 
 size_t server_list_count(void)
 {

@@ -33,7 +33,8 @@
 #if EL_LOW_MEMORY
 // Without PSRAM the list lives in internal RAM (144 bytes an entry, and edits
 // copy it), so it holds at most this many entries. The first directory
-// snapshot fills it with conferences first, then links, then repeaters.
+// snapshot fills it with conferences first, then links, then repeaters, as
+// many as the heap has room for.
 #define SERVER_LIST_MAX 200
 #endif
 
@@ -63,6 +64,10 @@ esp_err_t server_list_init(void);
 // Called with each fresh directory list. Writes the default snapshot (and
 // working copy) the first time; later calls do nothing.
 void server_list_on_directory(const el_station_t *stations, size_t count);
+#if EL_LOW_MEMORY
+// The same, from a file of el_station_t records (the low-memory directory).
+void server_list_on_directory_file(const char *path);
+#endif
 
 size_t server_list_count(void);
 

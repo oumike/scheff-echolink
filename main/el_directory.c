@@ -319,30 +319,11 @@ typedef struct {
     FILE *out;
     size_t total;
     bool write_failed;
-    el_station_t *snap;  // nodes for the server list's snapshot
-    size_t snap_n;
 } dir_parse_t;
 
 // Both guarded by s_io_lock.
 static dir_parse_t s_parse;
 static char s_rx[1024];
-
-static void keep_snapshot(dir_parse_t *ps, const el_station_t *st)
-{
-    server_type_t t = server_list_type(st->call);
-    if (t == SERVER_OTHER) return;
-    if (ps->snap_n < SERVER_LIST_MAX) {
-        ps->snap[ps->snap_n++] = *st;
-        return;
-    }
-    // Full: a conference displaces a link or repeater, a link a repeater.
-    for (size_t i = 0; i < ps->snap_n; i++) {
-        if (server_list_type(ps->snap[i].call) > t) {
-            ps->snap[i] = *st;
-            return;
-        }
-    }
-}
 
 static void station_done(dir_parse_t *ps, const char *ip)
 {
@@ -359,7 +340,6 @@ static void station_done(dir_parse_t *ps, const char *ip)
     st.ip = inet_addr(ip);
     if (fwrite(&st, sizeof(st), 1, ps->out) != 1) ps->write_failed = true;
     ps->total++;
-    if (ps->snap) keep_snapshot(ps, &st);
 }
 
 static void parse_line(dir_parse_t *ps, char *line)
@@ -467,26 +447,20 @@ esp_err_t el_dir_fetch_list(void)
     }
     char *wbuf = malloc(2048);
     if (wbuf) setvbuf(out, wbuf, _IOFBF, 2048);
-    el_station_t *snap = server_list_wants_directory()
-                             ? heap_caps_malloc(SERVER_LIST_MAX * sizeof(*snap), MALLOC_CAP_LARGE)
-                             : NULL;
 
     dir_parse_t *ps = &s_parse;
     xSemaphoreTake(s_io_lock, portMAX_DELAY);
     memset(ps, 0, sizeof(*ps));
     ps->out = out;
-    ps->snap = snap;
     bool ok = read_list(ps);
-    size_t total = ps->total, snap_n = ps->snap_n;
+    size_t total = ps->total;
     ps->out = NULL;
-    ps->snap = NULL;
     xSemaphoreGive(s_io_lock);
 
     ok = fclose(out) == 0 && ok && total;
     free(wbuf);
     if (!ok) {
         unlink(tmp);
-        free(snap);
         ESP_LOGE(TAG, "station list fetch failed");
         return ESP_FAIL;
     }
@@ -502,15 +476,14 @@ esp_err_t el_dir_fetch_list(void)
         ok = false;
     }
     xSemaphoreGive(s_lock);
-    if (snap) {
-        if (ok) server_list_on_directory(snap, snap_n);
-        free(snap);
-    }
     if (!ok) {
         ESP_LOGE(TAG, "can't replace %s", path);
         return ESP_FAIL;
     }
     ESP_LOGI(TAG, "station list: %u entries in %s", (unsigned)total, path);
+    // The server list's first snapshot reads the file just written, rather
+    // than holding its nodes in RAM through the download.
+    server_list_on_directory_file(path);
     return ESP_OK;
 }
 
