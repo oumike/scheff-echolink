@@ -3,6 +3,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "driver/sdspi_host.h"
+#include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_vfs_fat.h"
 #include "sdmmc_cmd.h"
@@ -35,6 +36,7 @@ esp_err_t sdcard_mount(void)
         s_card = NULL;
     }
 
+    size_t before = heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
     esp_err_t err = board_sd_power(true);
     if (err == ESP_OK) {
         sdmmc_host_t host = SDSPI_HOST_DEFAULT();
@@ -50,8 +52,9 @@ esp_err_t sdcard_mount(void)
         err = esp_vfs_fat_sdspi_mount(SDCARD_MOUNT, &host, &slot, &mount, &s_card);
     }
     if (err == ESP_OK) {
-        ESP_LOGI(TAG, "mounted %s, %llu MB", s_card->cid.name,
-                 (unsigned long long)s_card->csd.capacity * s_card->csd.sector_size / (1024 * 1024));
+        ESP_LOGI(TAG, "mounted %s, %llu MB, %d bytes of RAM", s_card->cid.name,
+                 (unsigned long long)s_card->csd.capacity * s_card->csd.sector_size / (1024 * 1024),
+                 (int)(before - heap_caps_get_free_size(MALLOC_CAP_INTERNAL)));
     } else {
         ESP_LOGW(TAG, "no card: %s", esp_err_to_name(err));
         s_card = NULL;

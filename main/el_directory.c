@@ -432,10 +432,11 @@ static bool read_list(dir_parse_t *ps)
     return ps->state == P_DONE && !ps->write_failed;
 }
 
-// The card if it's in, else the partition.
+// The card if it's in (mounting it: nothing else does on a normal boot),
+// else the partition.
 static const char *stations_path(void)
 {
-    if (sdcard_mounted()) {
+    if (sdcard_mount() == ESP_OK) {
         mkdir(SDCARD_MOUNT "/echolink", 0775);
         return STATIONS_SD;
     }

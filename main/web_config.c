@@ -40,7 +40,7 @@ static const char *TAG = "web";
 #define SCAN_MAX          30
 #define IMPORT_MAX        ((2 * 1024 * 1024) + 4096)
 #define IMPORT_TIMEOUT_MS 30000
-#define PAGE_MAX          8  // entries copied per step when listing servers
+#define WEB_PAGE          20  // servers per page in the web list
 #define BACKUP_FILE_NAME  "scheff-echolink-backup.xml"
 #define SD_BACKUP_PATH    SDCARD_MOUNT "/" BACKUP_FILE_NAME
 // Before the rename to scheff-echolink the SD card backup was
@@ -599,50 +599,77 @@ static void url_decode(char *s)
 
 // GET /api/servers?letter=A (or "*" for favorites, "#" for digits), or
 // ?q=text to search: saved servers, then the directory's other stations.
-// Streamed, since a busy letter runs to a thousand or more.
+// One page per request (&page=N, or &find=CALL for the page holding CALL):
+// a letter runs to a thousand or more, and streaming that whole on a board
+// without PSRAM ties up the TCP buffers the rest of the firmware needs.
+// Returns {"page":N,"more":bool,"servers":[...]}.
 static esp_err_t h_servers(httpd_req_t *req)
 {
-    char qs[160] = "", letter[8] = "A", query[64] = "";
+    char qs[200] = "", letter[8] = "A", query[64] = "", pg[8] = "", find[24] = "";
     if (httpd_req_get_url_query_str(req, qs, sizeof(qs)) == ESP_OK) {
         httpd_query_key_value(qs, "letter", letter, sizeof(letter));
         httpd_query_key_value(qs, "q", query, sizeof(query));
+        httpd_query_key_value(qs, "page", pg, sizeof(pg));
+        httpd_query_key_value(qs, "find", find, sizeof(find));
     }
     url_decode(letter);
     url_decode(query);
+    url_decode(find);
     char bucket = toupper((unsigned char)letter[0]);
     if (bucket != SERVER_BUCKET_FAVORITES && !(bucket >= 'A' && bucket <= 'Z')) bucket = '#';
+    size_t want = strtoul(pg, NULL, 10);
 
-    // A page at a time, so the web server never needs a copy of a whole
-    // letter: with the directory's stations, that runs to thousands.
-    server_entry_t *list = malloc(PAGE_MAX * sizeof(*list));
+    server_entry_t *list = malloc((WEB_PAGE + 1) * sizeof(*list));
     if (!list) return httpd_resp_send_500(req);
+    server_browse_t browse;
+    server_browse_start(&browse, bucket, query);
+    size_t page = 0, n;
+    for (;; page++) {
+        n = server_browse_next(&browse, list, WEB_PAGE);
+        if (find[0]) {
+            bool found = false;
+            for (size_t k = 0; k < n && !found; k++) found = !strcasecmp(list[k].call, find);
+            if (found) break;
+            if (n < WEB_PAGE) {  // not there: show the first page
+                server_browse_start(&browse, bucket, query);
+                page = 0;
+                n = server_browse_next(&browse, list, WEB_PAGE);
+                break;
+            }
+        } else if (page >= want || n < WEB_PAGE) {
+            break;
+        }
+    }
+    bool more = n == WEB_PAGE && server_browse_next(&browse, &list[WEB_PAGE], 1) == 1;
 
     httpd_resp_set_type(req, "application/json");
     httpd_resp_set_hdr(req, "Cache-Control", "no-store");
-    char buf[512];
-    httpd_resp_send_chunk(req, "[", 1);
-    server_browse_t browse;
-    server_browse_start(&browse, bucket, query);
+    // Batched into few large chunks rather than one per server.
+    static char buf[2048];
+    size_t o = snprintf(buf, sizeof(buf), "{\"page\":%u,\"more\":%s,\"servers\":[", (unsigned)page,
+                        more ? "true" : "false");
     bool failed = false;
-    size_t i = 0, n;
-    while (!failed && (n = server_browse_next(&browse, list, PAGE_MAX)) > 0) {
-        for (size_t k = 0; k < n && !failed; k++, i++) {
-            const server_entry_t *e = &list[k];
-            size_t o = snprintf(buf, sizeof(buf), "%s{\"call\":", i ? "," : "");
-            o += json_quote(buf + o, sizeof(buf) - o, e->call);
-            o += snprintf(buf + o, sizeof(buf) - o,
-                          ",\"node\":%lu,\"type\":\"%s\",\"manual\":%s,\"favorite\":%s,\"desc\":",
-                          (unsigned long)e->node, TYPE_NAMES[e->type], e->manual ? "true" : "false",
-                          e->favorite ? "true" : "false");
-            o += json_quote(buf + o, sizeof(buf) - o, e->desc);
-            o += snprintf(buf + o, sizeof(buf) - o, ",\"host\":");
-            o += json_quote(buf + o, sizeof(buf) - o, e->host);
-            o += snprintf(buf + o, sizeof(buf) - o, "}");
+    for (size_t k = 0; k < n && !failed; k++) {
+        const server_entry_t *e = &list[k];
+        o += snprintf(buf + o, sizeof(buf) - o, "%s{\"call\":", k ? "," : "");
+        o += json_quote(buf + o, sizeof(buf) - o, e->call);
+        o += snprintf(buf + o, sizeof(buf) - o,
+                      ",\"node\":%lu,\"type\":\"%s\",\"manual\":%s,\"favorite\":%s,\"desc\":",
+                      (unsigned long)e->node, TYPE_NAMES[e->type], e->manual ? "true" : "false",
+                      e->favorite ? "true" : "false");
+        o += json_quote(buf + o, sizeof(buf) - o, e->desc);
+        o += snprintf(buf + o, sizeof(buf) - o, ",\"host\":");
+        o += json_quote(buf + o, sizeof(buf) - o, e->host);
+        o += snprintf(buf + o, sizeof(buf) - o, "}");
+        if (o > sizeof(buf) - 1024) {  // room for one more worst-case entry
             failed = httpd_resp_send_chunk(req, buf, o) != ESP_OK;
+            o = 0;
         }
     }
     free(list);
-    httpd_resp_send_chunk(req, "]", 1);
+    if (failed) return ESP_FAIL;
+    o += snprintf(buf + o, sizeof(buf) - o, "]}");
+    httpd_resp_send_chunk(req, buf, o);
     return httpd_resp_send_chunk(req, NULL, 0);
 }
 

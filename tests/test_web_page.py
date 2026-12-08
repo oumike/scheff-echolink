@@ -67,7 +67,7 @@ const page = vm.createContext({
       dir: {logged_in:true, count:1}, servers:0, favorites:0,
       ap: {active:false}, join: {state:joinState}, ota
     });
-    if (path.startsWith('/api/servers?')) return response(200, []);
+    if (path.startsWith('/api/servers?')) return response(200, {page:0, more:false, servers:[]});
     if (path === '/api/servers/export') return response(200, {});
     if (path === '/api/servers/import') return response(200, {settings:true, count:1});
     if (path === '/api/wifi') { joinState = 'ok'; return response(200, {}); }

@@ -6,6 +6,8 @@
 #include <strings.h>
 #include "esp_console.h"
 #include "esp_heap_caps.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 #include "lwip/inet.h"
 #include "audio.h"
 #include "board.h"
@@ -59,6 +61,8 @@ static int cmd_status(int argc, char **argv)
            (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
            (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL),
            (unsigned)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL));
+    TaskHandle_t lvgl = xTaskGetHandle("taskLVGL");
+    if (lvgl) printf("UI stack: %u bytes never used\n", (unsigned)uxTaskGetStackHighWaterMark(lvgl));
     return 0;
 }
 

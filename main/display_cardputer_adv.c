@@ -86,7 +86,9 @@ esp_err_t display_init(void)
     ESP_RETURN_ON_ERROR(esp_lcd_panel_disp_on_off(s_panel, true), TAG, "LCD on");
 
     lvgl_port_cfg_t port_cfg = ESP_LVGL_PORT_INIT_CONFIG();
-    port_cfg.task_stack = 6144;
+    // The server list pages through the station file from this task, and
+    // FATFS + wear levelling + flash reads under an LVGL event overflowed 6 KB.
+    port_cfg.task_stack = 8192;
     ESP_RETURN_ON_ERROR(lvgl_port_init(&port_cfg), TAG, "LVGL port");
     const lvgl_port_display_cfg_t display_cfg = {
         .io_handle = s_lcd_io,

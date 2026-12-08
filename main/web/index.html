@@ -261,36 +261,36 @@ $('save').onclick=async()=>{
 };
 // ---- servers ----
 const LET='*ABCDEFGHIJKLMNOPQRSTUVWXYZ#';
-const PAGE=20;
-let servers=[],editing=null,page=0;
+let servers=[],editing=null,page=0,more=false;
 $('letter').innerHTML=[...LET].map(c=>'<option value="'+c+'">'+(c==='#'?'0-9':c==='*'?'* (favorites)':c)+'</option>').join('');
 function renderServers(){
-  const l=$('letter').value,pages=Math.max(1,Math.ceil(servers.length/PAGE));
-  page=Math.min(page,pages-1);
-  const first=page*PAGE;
+  const l=$('letter').value;
   const q=$('q').value.trim();
-  $('slist').innerHTML=servers.length?servers.slice(first,first+PAGE).map((s,k)=>'<div class="srv'+(s.favorite?' fav':'')+'"><div><b>'+esc(s.call)+'</b><small>'+
+  $('slist').innerHTML=servers.length?servers.map((s,k)=>'<div class="srv'+(s.favorite?' fav':'')+'"><div><b>'+esc(s.call)+'</b><small>'+
       (s.favorite?'favorite - ':'')+esc(s.type==='other'?'station':s.type)+(s.node?' - node '+s.node:'')+(s.manual?' - manual':'')+(s.desc?' - '+esc(s.desc):'')+
-      '</small></div><div class="acts"><button class="star'+(s.favorite?' on':'')+'" data-f="'+(first+k)+'" type="button" title="'+
+      '</small></div><div class="acts"><button class="star'+(s.favorite?' on':'')+'" data-f="'+k+'" type="button" title="'+
       (s.favorite?'Unfavorite':'Favorite')+'">'+(s.favorite?'&#9733;':'&#9734;')+'</button>'+
-      '<button class="plain" data-i="'+(first+k)+'" type="button">Edit</button></div></div>').join('')
+      '<button class="plain" data-i="'+k+'" type="button">Edit</button></div></div>').join('')
     :'<p class="hint">'+(q?'No stations match “'+esc(q)+'”.':l==='*'?'No favorites yet. Tap ☆ on a station to add it.':
       'No stations starting with '+(l==='#'?'a digit':l)+'.')+'</p>';
-  $('pager').style.display=pages>1?'flex':'none';
-  $('pinfo').textContent='Page '+(page+1)+' of '+pages+' ('+servers.length+')';
-  $('prev').disabled=page===0;$('next').disabled=page>=pages-1;
+  $('pager').style.display=page>0||more?'flex':'none';
+  $('pinfo').textContent='Page '+(page+1);
+  $('prev').disabled=page===0;$('next').disabled=!more;
   $('slist').scrollTop=0;
 }
 async function loadServers(showCall){
   const l=$('letter').value;
   $('slist').innerHTML='<p class="hint">Loading…</p>';
   const q=$('q').value.trim();
-  try{servers=await api('/api/servers?'+(q?'q='+encodeURIComponent(q):'letter='+encodeURIComponent(l)))}catch(e){$('slist').innerHTML='<p class="hint">'+esc(e.message)+'</p>';return}
-  if(showCall){const i=servers.findIndex(s=>s.call===showCall);if(i>=0)page=Math.floor(i/PAGE)}
+  let r;
+  try{r=await api('/api/servers?'+(q?'q='+encodeURIComponent(q):'letter='+encodeURIComponent(l))+
+      (showCall?'&find='+encodeURIComponent(showCall):'&page='+page))}catch(e){$('slist').innerHTML='<p class="hint">'+esc(e.message)+'</p>';return}
+  servers=r.servers;page=r.page;more=r.more;
+  if(!servers.length&&page>0){page--;return loadServers()}  // the last page emptied
   renderServers();
 }
-$('prev').onclick=()=>{page--;renderServers()};
-$('next').onclick=()=>{page++;renderServers()};
+$('prev').onclick=()=>{page--;loadServers()};
+$('next').onclick=()=>{page++;loadServers()};
 function openForm(s){
   editing=s;$('sform').style.display='block';$('sftitle').textContent=s?'Edit server':'New server';
   $('f-call').value=s?s.call:'';$('f-node').value=s&&s.node?s.node:'';$('f-desc').value=s?s.desc:'';$('f-host').value=s?s.host:'';
