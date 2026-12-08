@@ -107,7 +107,7 @@ S3's internal RAM and the build uses `partitions_8mb.csv` (see
 without one, and looking a station up reads through that file. The list is
 refreshed every 15 minutes on a card and hourly on the partition, to spare
 the flash; a card mounted after the first download takes over from the
-partition at the next refresh. The saved server list holds at most 200 nodes
+partition with an immediate refresh. The saved server list holds at most 200 nodes
 (fewer if internal RAM is short), taken from that file after the first
 download: conferences first, then links, then repeaters. The letter lists and
 search show those, then every other online station from the file, a page at
