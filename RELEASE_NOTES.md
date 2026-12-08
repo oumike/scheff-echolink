@@ -1,7 +1,13 @@
 ### Added
-- Over-the-air updates. Settings and the web config's new Firmware update section show the installed version and check this project's GitHub releases (shortly after Wi-Fi connects, then daily, or on demand). Installing is always your choice: the update downloads straight from GitHub, its signature is checked before it is used, and if the new firmware doesn't start properly the device goes back to the previous one. Settings and server lists are kept.
-- `scripts/build-upload-monitor.sh --cardputer-zero` (`-Z`) builds the CardputerZero app and installs it over ssh.
+- M5Stack Cardputer-Adv support (ESP32-S3, 8 MB flash, no PSRAM). The EchoLink station list is kept in a file, on the microSD card if one is in or in flash otherwise, rather than in RAM. **Install it once over USB**; later releases can then be installed over the air.
+- Cardputer-Adv: `-` and `=` (+) change the volume.
+- The letter lists and search, on the device and in the web config, now show every station online in the directory after your saved servers, a page at a time. Favoriting a station from the directory adds it to your saved servers.
+- The home screen shows a progress bar while the station list downloads.
 
 ### Changed
-- New flash layout with two app slots, needed for over-the-air updates. **Install this release once over USB**; later releases can then be installed from the device. Saved settings and the server lists stay where they were and are kept.
-- The CardputerZero app is unchanged and still updates from its app store.
+- Backups (download, and export to the SD card) hold your settings plus only your favorite and hand-added servers, not the whole list. Restoring merges those into the current list instead of replacing it. Older full server-list files still import as before.
+- The web config loads the server list one page at a time.
+
+### Fixed
+- Cardputer-Adv: exporting a backup to the SD card could fail with an error saying the card couldn't be written (it ran out of memory).
+- Cardputer-Adv: the device could crash or run out of memory while the web config was open.
