@@ -556,6 +556,9 @@ static void dir_task(void *arg)
     TickType_t next_login = 0, next_list = 0;
     el_dir_status_t attempted = EL_DIR_OFFLINE;
     bool retry = false;
+#if EL_LOW_MEMORY
+    bool sd_tried = false;
+#endif
     for (;;) {
         ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(5000));
         if (!net_wifi_has_ip()) continue;
@@ -572,6 +575,12 @@ static void dir_task(void *arg)
             if (retry && want != EL_DIR_OFFLINE) continue;
         }
 #if EL_LOW_MEMORY
+        // A list kept in flash because the card wasn't mounted yet moves to the
+        // card once it is (one try; after that, the hourly refresh).
+        if (!sd_tried && s_file && !strcmp(s_file, STATIONS_FLASH) && sdcard_mounted()) {
+            sd_tried = true;
+            next_list = now;
+        }
         if (s_logged_in && (int32_t)(now - next_list) >= 0) {
             bool ok = el_dir_fetch_list() == ESP_OK;
             uint32_t every = s_file && !strcmp(s_file, STATIONS_FLASH) ? FLASH_REFRESH_MS : LIST_REFRESH_MS;
@@ -709,6 +718,22 @@ void el_dir_print(const char *filter, int max)
     file_scan(print_match, &p, NULL);
     printf("(%d shown, %u in directory)\n", p.shown, (unsigned)s_total);
 }
+
+void el_dir_each(size_t start, el_dir_each_cb_t cb, void *ctx)
+{
+    static el_station_t chunk[8];  // guarded by s_lock
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    FILE *f = s_file && start < s_total ? fopen(s_file, "rb") : NULL;
+    if (f && fseek(f, (long)(start * sizeof(*chunk)), SEEK_SET) == 0) {
+        size_t n, i = start;
+        bool more = true;
+        while (more && (n = fread(chunk, sizeof(*chunk), 8, f)) > 0) {
+            for (size_t k = 0; k < n && more; k++, i++) more = cb(&chunk[k], i, ctx);
+        }
+    }
+    if (f) fclose(f);
+    xSemaphoreGive(s_lock);
+}
 #else
 bool el_dir_find(const char *query, el_station_t *out)
 {
@@ -759,5 +784,13 @@ void el_dir_print(const char *filter, int max)
     size_t total = s_count;
     xSemaphoreGive(s_lock);
     printf("(%d shown, %u in directory)\n", shown, (unsigned)total);
+}
+
+void el_dir_each(size_t start, el_dir_each_cb_t cb, void *ctx)
+{
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    for (size_t i = start; i < s_count && cb(&s_list[i], i, ctx); i++) {
+    }
+    xSemaphoreGive(s_lock);
 }
 #endif

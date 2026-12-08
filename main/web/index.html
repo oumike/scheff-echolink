@@ -270,12 +270,12 @@ function renderServers(){
   const first=page*PAGE;
   const q=$('q').value.trim();
   $('slist').innerHTML=servers.length?servers.slice(first,first+PAGE).map((s,k)=>'<div class="srv'+(s.favorite?' fav':'')+'"><div><b>'+esc(s.call)+'</b><small>'+
-      (s.favorite?'favorite - ':'')+esc(s.type)+(s.node?' - node '+s.node:'')+(s.manual?' - manual':'')+(s.desc?' - '+esc(s.desc):'')+
+      (s.favorite?'favorite - ':'')+esc(s.type==='other'?'station':s.type)+(s.node?' - node '+s.node:'')+(s.manual?' - manual':'')+(s.desc?' - '+esc(s.desc):'')+
       '</small></div><div class="acts"><button class="star'+(s.favorite?' on':'')+'" data-f="'+(first+k)+'" type="button" title="'+
       (s.favorite?'Unfavorite':'Favorite')+'">'+(s.favorite?'&#9733;':'&#9734;')+'</button>'+
       '<button class="plain" data-i="'+(first+k)+'" type="button">Edit</button></div></div>').join('')
     :'<p class="hint">'+(q?'No stations match “'+esc(q)+'”.':l==='*'?'No favorites yet. Tap ☆ on a station to add it.':
-      'No servers starting with '+(l==='#'?'a digit':l)+'.')+'</p>';
+      'No stations starting with '+(l==='#'?'a digit':l)+'.')+'</p>';
   $('pager').style.display=pages>1?'flex':'none';
   $('pinfo').textContent='Page '+(page+1)+' of '+pages+' ('+servers.length+')';
   $('prev').disabled=page===0;$('next').disabled=page>=pages-1;

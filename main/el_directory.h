@@ -54,3 +54,9 @@ bool el_dir_find_ip(uint32_t ip, el_station_t *out);
 bool el_dir_lookup(const char *query, el_station_t *out);
 // Print up to `max` stations whose callsign or description contains `filter`.
 void el_dir_print(const char *filter, int max);
+
+// Calls `cb` with each station from record `start` on, in directory order,
+// and its record index, until `cb` returns false. Holds the directory lock,
+// so `cb` must be quick.
+typedef bool (*el_dir_each_cb_t)(const el_station_t *st, size_t index, void *ctx);
+void el_dir_each(size_t start, el_dir_each_cb_t cb, void *ctx);

@@ -96,6 +96,21 @@ size_t server_list_search(const char *query, server_entry_t *out, size_t max);
 size_t server_list_get_bucket_from(char bucket, size_t skip, server_entry_t *out, size_t max);
 size_t server_list_search_from(const char *query, size_t skip, server_entry_t *out, size_t max);
 
+// Pages through a letter (or favorites), or a search: the saved list first,
+// then the stations the directory has online that aren't saved. Reads the
+// directory a page at a time, so any number of stations can be listed.
+typedef struct {
+    char bucket;     // SERVER_BUCKET_FAVORITES, 'A'..'Z' or '#'; unused with a query
+    char query[64];  // search text, or empty to list `bucket`
+    size_t list_pos; // saved entries already returned
+    size_t dir_pos;  // next directory record to read
+    bool list_done;
+} server_browse_t;
+
+void server_browse_start(server_browse_t *b, char bucket, const char *query);
+// Copies the next (up to) `max` entries into `out`; returns 0 at the end.
+size_t server_browse_next(server_browse_t *b, server_entry_t *out, size_t max);
+
 // Copies the entry with callsign `call` (case-insensitive) into `out`.
 bool server_list_get(const char *call, server_entry_t *out);
 
@@ -103,7 +118,8 @@ size_t server_list_favorite_count(void);
 // Favorite or hand-added entries: the ones a backup holds.
 size_t server_list_backup_count(void);
 
-// Marks or unmarks `call` as a favorite and saves the working list.
+// Marks or unmarks `call` as a favorite and saves the working list. A
+// directory station that isn't in the list is added to it.
 esp_err_t server_list_set_favorite(const char *call, bool favorite);
 
 // Saves `entry` to the working list and rewrites echolink-servers.xml. With

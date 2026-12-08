@@ -52,6 +52,26 @@ static size_t test_fwrite(const void *p, size_t size, size_t count, FILE *file) 
 static size_t test_fread(void *p, size_t size, size_t count, FILE *file) {
     return fread(p, size, short_reads && count ? count - 1 : count, file);
 }
+static el_station_t fake_dir[8];
+static size_t fake_dir_count;
+bool el_dir_lookup(const char *query, el_station_t *out) {
+    for (size_t i = 0; i < fake_dir_count; i++) {
+        if (!strcasecmp(fake_dir[i].call, query)) { *out = fake_dir[i]; return true; }
+    }
+    return false;
+}
+void el_dir_each(size_t start, el_dir_each_cb_t cb, void *ctx) {
+    for (size_t i = start; i < fake_dir_count; i++) {
+        if (!cb(&fake_dir[i], i, ctx)) return;
+    }
+}
+static void fake_station(const char *call, const char *desc, uint32_t node) {
+    el_station_t *st = &fake_dir[fake_dir_count++];
+    memset(st, 0, sizeof(*st));
+    strcpy(st->call, call);
+    strcpy(st->desc, desc);
+    st->node = node;
+}
 #define fopen test_fopen
 #define fclose test_fclose
 #define rename test_rename
@@ -480,6 +500,38 @@ int main(void) {
     assert(server_list_get_bucket_from('K', 3, page, 2) == 0);
     assert(server_list_search_from("-R", 1, page, 2) == 2 && !strcmp(page[0].call, "KB2-R"));
     assert(server_list_get("kc3-r", &page[0]) && page[0].node == 3 && !server_list_get("NONE", &page[0]));
+    free(s_list);
+}
+""")
+
+    def test_browse_lists_saved_servers_then_directory_stations(self):
+        self.run_storage(r"""
+int main(void) {
+    seed();
+    assert(server_list_import_buffer(
+        "<echolink-servers><server call='KA1-R' node='1'/><server call='KC3-R' node='3'/>"
+        "</echolink-servers>", NULL) == ESP_OK);
+    fake_station("KC3-R", "saved", 3);
+    fake_station("KB2", "Bob", 22);
+    fake_station("W1AW", "Hartford", 44);
+    fake_station("KZ9", "Zed", 99);
+    fake_station(".", "", 0);
+    server_entry_t page[2];
+    server_browse_t b;
+    server_browse_start(&b, 'K', "");
+    assert(server_browse_next(&b, page, 2) == 2 && !strcmp(page[0].call, "KA1-R") && !strcmp(page[1].call, "KC3-R"));
+    assert(server_browse_next(&b, page, 2) == 2 && !strcmp(page[0].call, "KB2") && page[0].type == SERVER_OTHER
+           && page[0].node == 22 && !strcmp(page[1].call, "KZ9"));
+    assert(server_browse_next(&b, page, 2) == 0);
+    server_browse_start(&b, 0, "hart");
+    assert(server_browse_next(&b, page, 2) == 1 && !strcmp(page[0].call, "W1AW"));
+    server_browse_start(&b, '*', "");
+    assert(server_browse_next(&b, page, 2) == 0);
+    assert(server_list_set_favorite("KB2", true) == ESP_OK);
+    assert(server_list_get("KB2", &page[0]) && page[0].favorite && !page[0].manual && page[0].node == 22);
+    server_browse_start(&b, '*', "");
+    assert(server_browse_next(&b, page, 2) == 1 && !strcmp(page[0].call, "KB2"));
+    assert(server_list_set_favorite("NOPE", true) != ESP_OK);
     free(s_list);
 }
 """)

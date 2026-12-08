@@ -514,27 +514,109 @@ size_t server_list_search(const char *query, server_entry_t *out, size_t max)
     return server_list_search_from(query, 0, out, max);
 }
 
+static bool all_digits(const char *s)
+{
+    bool digits = *s != 0;
+    for (; *s; s++) digits = digits && isdigit((unsigned char)*s);
+    return digits;
+}
+
+static bool search_match(const char *call, const char *desc, uint32_t node, const char *query, bool digits)
+{
+    if (strcasestr(call, query) || strcasestr(desc, query)) return true;
+    if (!digits || !node) return false;
+    char n[12];
+    snprintf(n, sizeof(n), "%lu", (unsigned long)node);
+    return !strncmp(n, query, strlen(query));
+}
+
 size_t server_list_search_from(const char *query, size_t skip, server_entry_t *out, size_t max)
 {
-    size_t qlen = strlen(query);
-    bool digits = qlen > 0;
-    for (const char *c = query; *c; c++) digits = digits && isdigit((unsigned char)*c);
-
+    bool digits = all_digits(query);
     size_t n = 0;
     xSemaphoreTake(s_lock, portMAX_DELAY);
     for (size_t i = 0; i < s_count && n < max; i++) {
         const server_entry_t *e = &s_list[i];
-        bool match = strcasestr(e->call, query) || strcasestr(e->desc, query);
-        if (!match && digits && e->node) {
-            char node[12];
-            snprintf(node, sizeof(node), "%lu", (unsigned long)e->node);
-            match = !strncmp(node, query, qlen);
-        }
-        if (!match) continue;
+        if (!search_match(e->call, e->desc, e->node, query, digits)) continue;
         if (skip) skip--;
         else out[n++] = *e;
     }
     xSemaphoreGive(s_lock);
+    return n;
+}
+
+// Whether `call` is in the list. Call with s_lock; the list is sorted.
+static bool saved_locked(const char *call)
+{
+    const char *key = sort_key(call);
+    size_t lo = 0, hi = s_count;
+    while (lo < hi) {
+        size_t mid = (lo + hi) / 2;
+        if (strcasecmp(sort_key(s_list[mid].call), key) < 0) lo = mid + 1;
+        else hi = mid;
+    }
+    for (; lo < s_count && !strcasecmp(sort_key(s_list[lo].call), key); lo++) {
+        if (!strcasecmp(s_list[lo].call, call)) return true;
+    }
+    return false;
+}
+
+static void entry_from_station(const el_station_t *st, server_entry_t *e)
+{
+    memset(e, 0, sizeof(*e));
+    strlcpy(e->call, st->call, sizeof(e->call));
+    strlcpy(e->desc, st->desc, sizeof(e->desc));
+    e->node = st->node;
+    e->ip = st->ip;
+    e->type = type_from_call(e->call);
+}
+
+void server_browse_start(server_browse_t *b, char bucket, const char *query)
+{
+    memset(b, 0, sizeof(*b));
+    b->bucket = bucket;
+    if (query) strlcpy(b->query, query, sizeof(b->query));
+}
+
+typedef struct {
+    server_browse_t *b;
+    server_entry_t *out;
+    size_t n, max;
+    bool digits;
+} browse_fill_t;
+
+static bool browse_station(const el_station_t *st, size_t index, void *ctx)
+{
+    browse_fill_t *f = ctx;
+    server_browse_t *b = f->b;
+    if (f->n >= f->max) return false;
+    b->dir_pos = index + 1;
+    bool match = b->query[0] ? search_match(st->call, st->desc, st->node, b->query, f->digits)
+                             : server_list_bucket(st->call) == b->bucket;
+    if (!match || !strcmp(st->call, " ") || !strcmp(st->call, ".")) return true;
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    bool saved = saved_locked(st->call);
+    xSemaphoreGive(s_lock);
+    if (!saved) entry_from_station(st, &f->out[f->n++]);
+    return f->n < f->max;
+}
+
+size_t server_browse_next(server_browse_t *b, server_entry_t *out, size_t max)
+{
+    size_t n = 0;
+    if (!b->list_done) {
+        n = b->query[0] ? server_list_search_from(b->query, b->list_pos, out, max)
+                        : server_list_get_bucket_from(b->bucket, b->list_pos, out, max);
+        b->list_pos += n;
+        if (n < max) b->list_done = true;
+    }
+    // Favorites are all in the list; everything else continues into the
+    // stations the directory has online.
+    if (n < max && b->list_done && b->bucket != SERVER_BUCKET_FAVORITES) {
+        browse_fill_t f = {.b = b, .out = out, .n = n, .max = max, .digits = all_digits(b->query)};
+        el_dir_each(b->dir_pos, browse_station, &f);
+        n = f.n;
+    }
     return n;
 }
 
@@ -652,9 +734,29 @@ esp_err_t server_list_put(const char *orig_call, const server_entry_t *entry)
     return err;
 }
 
+// Drops plain directory entries (not favorite or manual), from the end of the
+// list, until `extra` more fit under SERVER_LIST_MAX. Call with s_lock.
+static bool make_room_locked(size_t extra)
+{
+#ifdef SERVER_LIST_MAX
+    for (size_t i = s_count; i-- > 0 && s_count + extra > SERVER_LIST_MAX;) {
+        if (s_list[i].manual || s_list[i].favorite) continue;
+        memmove(&s_list[i], &s_list[i + 1], (s_count - i - 1) * sizeof(*s_list));
+        s_count--;
+    }
+    if (s_count + extra > SERVER_LIST_MAX) return false;
+#endif
+    return !extra || reserve(s_count + extra);
+}
+
 esp_err_t server_list_set_favorite(const char *call, bool favorite)
 {
     ESP_RETURN_ON_FALSE(s_mounted, ESP_ERR_INVALID_STATE, TAG, "storage not mounted");
+    // A station from the directory that isn't in the list yet is added to it.
+    // Looked up first: the directory lock is never taken under ours.
+    el_station_t st;
+    bool from_dir = favorite && el_dir_lookup(call, &st);
+
     xSemaphoreTake(s_lock, portMAX_DELAY);
     // In place, undone if the save fails: a copy of the whole list doesn't fit
     // in internal RAM on the low-memory boards.
@@ -665,6 +767,21 @@ esp_err_t server_list_set_favorite(const char *call, bool favorite)
         e->favorite = favorite;
         err = was == favorite ? ESP_OK : save_file(s_path);
         if (err != ESP_OK) e->favorite = was;
+    } else if (from_dir) {
+        err = make_room_locked(1) ? ESP_OK : ESP_ERR_NO_MEM;
+        if (err == ESP_OK) {
+            server_entry_t entry;
+            entry_from_station(&st, &entry);
+            entry.favorite = true;
+            s_list[s_count++] = entry;
+            qsort(s_list, s_count, sizeof(*s_list), entry_cmp);
+            err = save_file(s_path);
+            if (err != ESP_OK) {
+                server_entry_t *added = find_entry(&(vec_t){s_list, s_count, s_cap}, entry.call);
+                memmove(added, added + 1, (s_list + s_count - (added + 1)) * sizeof(*added));
+                s_count--;
+            }
+        }
     }
     xSemaphoreGive(s_lock);
     if (err == ESP_OK) notify_changed();
@@ -703,16 +820,7 @@ static esp_err_t merge_locked(const vec_t *in)
     vec_t cur = {s_list, s_count, s_cap};
     size_t extra = 0;
     for (size_t i = 0; i < in->n; i++) extra += !find_entry(&cur, in->v[i].call);
-#ifdef SERVER_LIST_MAX
-    // Make room by dropping plain directory entries, from the end.
-    for (size_t i = s_count; i-- > 0 && s_count + extra > SERVER_LIST_MAX;) {
-        if (s_list[i].manual || s_list[i].favorite) continue;
-        memmove(&s_list[i], &s_list[i + 1], (s_count - i - 1) * sizeof(*s_list));
-        s_count--;
-    }
-    if (s_count + extra > SERVER_LIST_MAX) return ESP_ERR_NO_MEM;
-#endif
-    if (extra && !reserve(s_count + extra)) return ESP_ERR_NO_MEM;
+    if (!make_room_locked(extra)) return ESP_ERR_NO_MEM;
     for (size_t i = 0; i < in->n; i++) {
         const server_entry_t *src = &in->v[i];
         cur = (vec_t){s_list, s_count, s_cap};

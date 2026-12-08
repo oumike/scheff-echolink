@@ -76,8 +76,8 @@ void el_qso_disconnect(void) {
 void el_qso_set_ptt(bool on) { host_qso.ptt = on; }
 size_t server_list_count(void) { return 0; }
 size_t server_list_favorite_count(void) { return 0; }
-size_t server_list_search(const char *query, server_entry_t *out, size_t max) { return 0; }
-size_t server_list_get_bucket(char bucket, server_entry_t *out, size_t max) { return 0; }
+void server_browse_start(server_browse_t *b, char bucket, const char *query) { memset(b, 0, sizeof(*b)); }
+size_t server_browse_next(server_browse_t *b, server_entry_t *out, size_t max) { return 0; }
 char server_list_bucket(const char *call) { return call[0]; }
 void server_list_set_changed_cb(void (*cb)(void)) {}
 esp_err_t server_list_set_favorite(const char *call, bool favorite) { return ESP_OK; }

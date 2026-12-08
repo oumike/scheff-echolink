@@ -18,12 +18,9 @@
 #include "ui_internal.h"
 
 #if EL_LOW_MEMORY
-// No PSRAM: a bucket copy that big would not fit in internal RAM.
-#define BUCKET_MAX    100
 // Each row is about eight LVGL objects on the same heap.
 #define PAGE_SIZE     8
 #else
-#define BUCKET_MAX    3000
 #define PAGE_SIZE     20
 #endif
 
@@ -35,8 +32,11 @@ static lv_obj_t *s_scr, *s_callsign, *s_status, *s_progress, *s_web, *s_letter, 
 static lv_timer_t *s_search_timer;
 static server_entry_t s_menu_entry;  // the entry a long press opened the menu for
 static lv_timer_t *s_status_timer;
-static server_entry_t *s_entries;
+// The page on screen. Pages are read as needed (server_browse_t): a letter
+// with the directory's stations runs to thousands.
+static server_entry_t s_entries[PAGE_SIZE];
 static size_t s_entry_count;
+static bool s_more;  // another page follows
 
 // Paging: PAGE_SIZE entries at a time, with Prev/Next under the list.
 static lv_obj_t *s_pager, *s_prev, *s_next, *s_page_label;
@@ -133,27 +133,47 @@ static void gear_clicked(lv_event_t *e)
 
 static const char *type_name(server_type_t t)
 {
-    return t == SERVER_CONFERENCE ? "Conference" : t == SERVER_LINK ? "Link" : t == SERVER_REPEATER ? "Repeater" : "Node";
-}
-
-static size_t page_count(void)
-{
-    return (s_entry_count + PAGE_SIZE - 1) / PAGE_SIZE;
+    return t == SERVER_CONFERENCE ? "Conference" : t == SERVER_LINK ? "Link" : t == SERVER_REPEATER ? "Repeater" : "Station";
 }
 
 static void update_pager(void)
 {
-    size_t pages = page_count();
-    if (pages <= 1) {
+    if (s_page == 0 && !s_more) {
         lv_obj_add_flag(s_pager, LV_OBJ_FLAG_HIDDEN);
         return;
     }
     lv_obj_remove_flag(s_pager, LV_OBJ_FLAG_HIDDEN);
-    lv_label_set_text_fmt(s_page_label, "Page %u of %u", (unsigned)(s_page + 1), (unsigned)pages);
+    lv_label_set_text_fmt(s_page_label, "Page %u", (unsigned)(s_page + 1));
     if (s_page == 0) lv_obj_add_state(s_prev, LV_STATE_DISABLED);
     else lv_obj_remove_state(s_prev, LV_STATE_DISABLED);
-    if (s_page + 1 >= pages) lv_obj_add_state(s_next, LV_STATE_DISABLED);
+    if (!s_more) lv_obj_add_state(s_next, LV_STATE_DISABLED);
     else lv_obj_remove_state(s_next, LV_STATE_DISABLED);
+}
+
+static void browse_start(server_browse_t *b)
+{
+    server_browse_start(b, selected_bucket(), lv_textarea_get_text(s_search));
+}
+
+// Reads page s_page into s_entries (stepping back if the list got shorter).
+static void load_page(void)
+{
+    server_browse_t b;
+    browse_start(&b);
+    size_t seen = 0, n = 0;
+    for (size_t p = 0; p < s_page; p++) {
+        n = server_browse_next(&b, s_entries, PAGE_SIZE);
+        seen += n;
+        if (n < PAGE_SIZE) break;
+    }
+    if (seen < s_page * PAGE_SIZE) {
+        s_page = seen ? (seen - 1) / PAGE_SIZE : 0;
+        load_page();
+        return;
+    }
+    s_entry_count = server_browse_next(&b, s_entries, PAGE_SIZE);
+    server_entry_t next;
+    s_more = s_entry_count == PAGE_SIZE && server_browse_next(&b, &next, 1) == 1;
 }
 
 static void refresh_list(void)
@@ -162,10 +182,8 @@ static void refresh_list(void)
     char bucket = selected_bucket();
     const char *query = lv_textarea_get_text(s_search);
     bool searching = query[0] != 0;
-    s_entry_count = searching ? server_list_search(query, s_entries, BUCKET_MAX)
-                              : server_list_get_bucket(bucket, s_entries, BUCKET_MAX);
     // Keep the page where it was (after an edit, say), unless the list shrank.
-    if (s_page >= page_count()) s_page = page_count() ? page_count() - 1 : 0;
+    load_page();
     update_pager();
     lv_obj_scroll_to_y(s_list, 0, LV_ANIM_OFF);
 
@@ -185,7 +203,7 @@ static void refresh_list(void)
                          UI_FONT_SMALL, UI_COLOR_MUTED);
         } else {
             char msg[64];
-            snprintf(msg, sizeof(msg), "No servers starting with %s.", bucket == '#' ? "a digit" : (char[]){bucket, 0});
+            snprintf(msg, sizeof(msg), "No stations starting with %s.", bucket == '#' ? "a digit" : (char[]){bucket, 0});
             l = ui_label(s_list, msg, UI_FONT_SMALL, UI_COLOR_MUTED);
         }
         lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
@@ -193,8 +211,7 @@ static void refresh_list(void)
         return;
     }
 
-    size_t end = (s_page + 1) * PAGE_SIZE < s_entry_count ? (s_page + 1) * PAGE_SIZE : s_entry_count;
-    for (size_t i = s_page * PAGE_SIZE; i < end; i++) {
+    for (size_t i = 0; i < s_entry_count; i++) {
         const server_entry_t *en = &s_entries[i];
         // Row: tap anywhere to connect; the gear on the right opens the menu.
         lv_obj_t *b = lv_button_create(s_list);
@@ -286,7 +303,7 @@ static void page_clicked(lv_event_t *e)
 {
     int step = (int)(intptr_t)lv_event_get_user_data(e);
     if (step < 0 && s_page > 0) s_page--;
-    if (step > 0 && s_page + 1 < page_count()) s_page++;
+    if (step > 0 && s_more) s_page++;
     refresh_list();
 }
 
@@ -297,16 +314,20 @@ static void show_entry(const char *call)
     lv_dropdown_set_selected(s_letter, p ? (uint32_t)(p - LETTERS) : 1);
     lv_textarea_set_text(s_search, "");
     s_page = 0;
-    refresh_list();
-    for (size_t i = 0; i < s_entry_count; i++) {
-        if (!strcasecmp(s_entries[i].call, call)) {
-            if (i / PAGE_SIZE != s_page) {
-                s_page = i / PAGE_SIZE;
+    server_browse_t b;
+    browse_start(&b);
+    size_t n;
+    for (size_t page = 0; (n = server_browse_next(&b, s_entries, PAGE_SIZE)) > 0; page++) {
+        for (size_t i = 0; i < n; i++) {
+            if (!strcasecmp(s_entries[i].call, call)) {
+                s_page = page;
                 refresh_list();
+                return;
             }
-            break;
         }
+        if (n < PAGE_SIZE) break;
     }
+    refresh_list();
 }
 
 // Runs on whichever task changed the list (directory task or LVGL itself).
@@ -463,7 +484,6 @@ static void create_clicked(lv_event_t *e)
 void ui_home_show(void)
 {
     if (!s_scr) {
-        s_entries = heap_caps_calloc(BUCKET_MAX, sizeof(*s_entries), MALLOC_CAP_LARGE);
 
         lv_obj_t *col = ui_screen_create(&s_scr, &s_kb);
         if (!UI_COMPACT) lv_obj_remove_flag(col, LV_OBJ_FLAG_SCROLLABLE);

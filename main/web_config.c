@@ -40,12 +40,6 @@ static const char *TAG = "web";
 #define SCAN_MAX          30
 #define IMPORT_MAX        ((2 * 1024 * 1024) + 4096)
 #define IMPORT_TIMEOUT_MS 30000
-#if EL_LOW_MEMORY
-// No PSRAM: a bucket copy that big would not fit in internal RAM.
-#define BUCKET_MAX        100
-#else
-#define BUCKET_MAX        3000
-#endif
 #define PAGE_MAX          8  // entries copied per step when listing servers
 #define BACKUP_FILE_NAME  "scheff-echolink-backup.xml"
 #define SD_BACKUP_PATH    SDCARD_MOUNT "/" BACKUP_FILE_NAME
@@ -604,7 +598,8 @@ static void url_decode(char *s)
 }
 
 // GET /api/servers?letter=A (or "*" for favorites, "#" for digits), or
-// ?q=text to search. Streamed, since a busy letter runs to hundreds.
+// ?q=text to search: saved servers, then the directory's other stations.
+// Streamed, since a busy letter runs to a thousand or more.
 static esp_err_t h_servers(httpd_req_t *req)
 {
     char qs[160] = "", letter[8] = "A", query[64] = "";
@@ -618,7 +613,7 @@ static esp_err_t h_servers(httpd_req_t *req)
     if (bucket != SERVER_BUCKET_FAVORITES && !(bucket >= 'A' && bucket <= 'Z')) bucket = '#';
 
     // A page at a time, so the web server never needs a copy of a whole
-    // bucket (there's no room for one beside the UI's on low-memory boards).
+    // letter: with the directory's stations, that runs to thousands.
     server_entry_t *list = malloc(PAGE_MAX * sizeof(*list));
     if (!list) return httpd_resp_send_500(req);
 
@@ -626,12 +621,11 @@ static esp_err_t h_servers(httpd_req_t *req)
     httpd_resp_set_hdr(req, "Cache-Control", "no-store");
     char buf[512];
     httpd_resp_send_chunk(req, "[", 1);
+    server_browse_t browse;
+    server_browse_start(&browse, bucket, query);
     bool failed = false;
-    size_t i = 0;
-    while (!failed && i < BUCKET_MAX) {
-        size_t want = BUCKET_MAX - i < PAGE_MAX ? BUCKET_MAX - i : PAGE_MAX;
-        size_t n = query[0] ? server_list_search_from(query, i, list, want)
-                            : server_list_get_bucket_from(bucket, i, list, want);
+    size_t i = 0, n;
+    while (!failed && (n = server_browse_next(&browse, list, PAGE_MAX)) > 0) {
         for (size_t k = 0; k < n && !failed; k++, i++) {
             const server_entry_t *e = &list[k];
             size_t o = snprintf(buf, sizeof(buf), "%s{\"call\":", i ? "," : "");
@@ -646,7 +640,6 @@ static esp_err_t h_servers(httpd_req_t *req)
             o += snprintf(buf + o, sizeof(buf) - o, "}");
             failed = httpd_resp_send_chunk(req, buf, o) != ESP_OK;
         }
-        if (n < want) break;
     }
     free(list);
     httpd_resp_send_chunk(req, "]", 1);

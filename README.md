@@ -106,10 +106,12 @@ S3's internal RAM and the build uses `partitions_8mb.csv` (see
 `echolink/stations.bin` on the microSD card, or to the `storage` partition
 without one, and looking a station up reads through that file. The list is
 refreshed every 15 minutes on a card and hourly on the partition, to spare
-the flash. The server list holds at most 200 nodes (fewer if internal RAM is
-short), taken from that file after the first download: conferences first,
-then links, then repeaters. The letter lists show at
-most 100, and TLS frees its buffers between records.
+the flash; a card mounted after the first download takes over from the
+partition at the next refresh. The saved server list holds at most 200 nodes
+(fewer if internal RAM is short), taken from that file after the first
+download: conferences first, then links, then repeaters. The letter lists and
+search show those, then every other online station from the file, a page at
+a time. TLS frees its buffers between records.
 
 Keys follow the CardputerZero: the arrows are fn+; . , / (and plain ; . , /
 when no text field has focus), **`** is Back (fn+` types it, shift+` gives
@@ -380,7 +382,8 @@ You can do the same onboarding from a phone or computer.
 The page also manages servers:
 
 - **Servers:** search, or pick a letter (`*` for favorites) to list the saved
-  servers. ☆/★ toggles a favorite. You can add, edit or
+  servers, followed by every other station online in the directory. ☆/★
+  toggles a favorite; favoriting a directory station saves it. You can add, edit or
   delete one; changes go to `echolink-servers.xml`, and the device's list
   updates straight away.
 - **Backup:**
