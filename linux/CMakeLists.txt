@@ -113,6 +113,10 @@ install(FILES packaging/icon.png DESTINATION share/APPLaunch/share/images RENAME
 install(FILES packaging/scheff-echolink-desktop.desktop DESTINATION share/scheff-echolink
   RENAME scheff-echolink.desktop)
 install(FILES packaging/icon.png DESTINATION share/scheff-echolink RENAME scheff-echolink.png)
+# The desktop menu's Radio submenu, which the app merges into ~/.config/menus
+# at each start alongside the entry.
+install(FILES packaging/scheff-echolink-radio.menu packaging/scheff-echolink-radio.directory
+  DESTINATION share/scheff-echolink)
 install(FILES packaging/copyright DESTINATION share/doc/scheff-echolink)
 
 set(CPACK_GENERATOR DEB)

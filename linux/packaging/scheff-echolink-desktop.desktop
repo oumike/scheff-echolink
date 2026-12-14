@@ -11,5 +11,5 @@ Exec=/usr/share/APPLaunch/bin/scheff-echolink
 Icon=/usr/share/scheff-echolink/scheff-echolink.png
 Terminal=false
 Type=Application
-Categories=Network;AudioVideo;HamRadio;
+Categories=HamRadio;
 StartupWMClass=scheff-echolink
