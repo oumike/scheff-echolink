@@ -14,6 +14,10 @@ the Tab5 and the CardputerZero have been run on a device, the others not yet.
 The protocol pieces were checked on the host (see
 [Verification](#verification)).
 
+**Install from the browser:** [oumike.github.io/scheff-echolink](https://oumike.github.io/scheff-echolink/)
+flashes the latest release over USB (desktop Chrome or Edge). It's built
+from `site/` by the Pages workflow, which also runs after every release.
+
 ## What works (in code)
 
 - Login to the EchoLink directory (TCP 5200). It re-registers every 5 min and

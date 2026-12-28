@@ -1,0 +1,7 @@
+[
+  { "env": "tdisplay-p4", "name": "LilyGO T-Display-P4", "chip": "ESP32-P4" },
+  { "env": "tab5", "name": "M5Stack Tab5", "chip": "ESP32-P4" },
+  { "env": "tdeck-plus", "name": "LilyGO T-Deck Plus", "chip": "ESP32-S3" },
+  { "env": "wio-tracker-l2", "name": "Seeed Wio Tracker L2", "chip": "ESP32-S3" },
+  { "env": "cardputer-adv", "name": "M5Stack Cardputer-Adv", "chip": "ESP32-S3" }
+]

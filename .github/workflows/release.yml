@@ -3,9 +3,10 @@ name: Release
 # Cuts a release: builds every board with the new version (after the host
 # tests), commits VERSION, tags vX.Y.Z, publishes the images with
 # RELEASE_NOTES.md as the notes, then builds the CardputerZero .deb from the
-# tag and attaches it. LauncherHub (bmorcelli's Launcher) should list the full
-# images, not the -app.bin: only the full image's partition table tells
-# Launcher to create the storage partition the server lists live on.
+# tag and attaches it, and refreshes the flasher on GitHub Pages (pages.yml).
+# LauncherHub (bmorcelli's Launcher) should list the full images, not the
+# -app.bin: only the full image's partition table tells Launcher to create the
+# storage partition the server lists live on.
 # Each board's bare app image (-ota.bin) is signed for over-the-air updates
 # with the OTA_SIGNING_KEY secret of the `release` environment (an EC P-256
 # key in PEM; its public half is main/ota_signing_pubkey.h).
@@ -187,3 +188,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.publish.outputs.tag }}
         run: gh release upload "$TAG" dist/*.deb --clobber
+
+  # Refresh the flasher on GitHub Pages. A release made with the workflow's
+  # token would not trigger pages.yml on its own.
+  pages:
+    needs: publish
+    uses: ./.github/workflows/pages.yml
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
