@@ -159,5 +159,20 @@ class OledLogicTests(unittest.TestCase):
             }
         """)
 
+    def test_active_qso_wins_over_setup(self):
+        self.check(r"""
+            assert(oled_view(false, true, false, false) == OLED_VIEW_HOME);
+            assert(oled_view(false, false, false, false) == OLED_VIEW_SETUP);
+            assert(oled_view(false, true, true, false) == OLED_VIEW_SETUP);
+            assert(oled_view(false, true, true, true) == OLED_VIEW_HOME);
+            assert(oled_view(true, true, true, true) == OLED_VIEW_INFO);
+            assert(oled_view(true, true, false, false) == OLED_VIEW_INFO);
+
+            assert(oled_menu_acts(true, false, false));
+            assert(!oled_menu_acts(true, true, false));
+            assert(!oled_menu_acts(false, false, false));
+            assert(oled_menu_acts(true, true, true));
+        """)
+
 if __name__ == "__main__":
     unittest.main()

@@ -48,3 +48,10 @@ typedef struct { bool open; uint32_t since; } confirm_t;
 void confirm_open(confirm_t *c, uint32_t now_ms);
 bool confirm_press(confirm_t *c, uint32_t now_ms);
 void confirm_poll(confirm_t *c, bool connected, uint32_t now_ms);
+
+// Which page the OLED shows. A live QSO always shows Home, even with the
+// setup hotspot up, so it can be seen and hung up.
+typedef enum { OLED_VIEW_HOME, OLED_VIEW_SETUP, OLED_VIEW_INFO } oled_view_t;
+
+oled_view_t oled_view(bool info, bool onboarded, bool hotspot, bool qso_active);
+bool oled_menu_acts(bool onboarded, bool hotspot, bool qso_active);

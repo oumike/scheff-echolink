@@ -281,13 +281,13 @@ static void draw_info(void)
 static void redraw(uint32_t now)
 {
     s_onboarded = onboard_complete();
-    bool setup = !s_onboarded || s_ap_mode != AP_NONE;
+    oled_view_t view = oled_view(s_info, s_onboarded, s_ap_mode != AP_NONE, s_qso.state != QSO_IDLE);
     if (!display_lock()) return;
-    if (s_info) draw_info();
-    else if (setup) draw_setup();
+    if (view == OLED_VIEW_INFO) draw_info();
+    else if (view == OLED_VIEW_SETUP) draw_setup();
     else draw_home(now);
-    show(s_page, s_info || setup);
-    show(s_home, !(s_info || setup));
+    show(s_page, view != OLED_VIEW_HOME);
+    show(s_home, view == OLED_VIEW_HOME);
     show(s_overlay, s_overlay_on);
     display_unlock();
 }
@@ -417,7 +417,7 @@ static void on_event(btn_event_t ev, char which, uint32_t now)
         else if (ev == BTN_LONG) {
             s_info = true;
             s_info_until = now + INFO_MS;
-        } else if (s_onboarded && s_ap_mode == AP_NONE) {
+        } else if (oled_menu_acts(s_onboarded, s_ap_mode != AP_NONE, s_qso.state != QSO_IDLE)) {
             menu_short(now);
         }
         break;

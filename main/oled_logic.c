@@ -164,3 +164,15 @@ void confirm_poll(confirm_t *c, bool connected, uint32_t now_ms)
 {
     if (c->open && (!connected || (uint32_t)(now_ms - c->since) >= CONFIRM_MS)) c->open = false;
 }
+
+oled_view_t oled_view(bool info, bool onboarded, bool hotspot, bool qso_active)
+{
+    if (info) return OLED_VIEW_INFO;
+    if (qso_active) return OLED_VIEW_HOME;
+    return onboarded && !hotspot ? OLED_VIEW_HOME : OLED_VIEW_SETUP;
+}
+
+bool oled_menu_acts(bool onboarded, bool hotspot, bool qso_active)
+{
+    return qso_active || (onboarded && !hotspot);
+}
