@@ -71,6 +71,10 @@ static esp_err_t xml_settings(const char **attributes, settings_t *settings)
     settings->accept_incoming = !strcmp(incoming, "true");
     if (!xml_u8(xml_attribute(attributes, "volume"), 100, &settings->volume) ||
         !xml_u8(xml_attribute(attributes, "mic_gain"), 42, &settings->mic_gain)) return ESP_ERR_INVALID_ARG;
+    // Optional: backups from before the setting existed get the default.
+    const char *vibrate = xml_attribute(attributes, "vibrate");
+    settings->vibrate = VIBRATE_MEDIUM;
+    if (vibrate && !settings_vibrate_parse(vibrate, &settings->vibrate)) return ESP_ERR_INVALID_ARG;
     for (char *p = settings->callsign; *p; p++) *p = toupper((unsigned char)*p);
     return ESP_OK;
 }

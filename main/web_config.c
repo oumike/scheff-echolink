@@ -15,6 +15,7 @@
 #include "esp_timer.h"
 #include "lwip/sockets.h"
 #include "audio.h"
+#include "board.h"
 #include "el_directory.h"
 #include "el_qso.h"
 #include "file_store.h"
@@ -340,6 +341,7 @@ static esp_err_t backup_write(backup_write_cb_t write, void *ctx)
     WRITE_SETTING("volume", number);
     snprintf(number, sizeof(number), "%u", g_settings.mic_gain);
     WRITE_SETTING("mic_gain", number);
+    WRITE_SETTING("vibrate", settings_vibrate_name(g_settings.vibrate));
 #undef WRITE_SETTING
     if (err == ESP_OK) err = backup_write_text(write, ctx, "/>\n  <servers>\n");
 
@@ -442,6 +444,12 @@ static esp_err_t h_status(httpd_req_t *req)
     cJSON_AddNumberToObject(root, "servers", server_list_count());
     cJSON_AddNumberToObject(root, "favorites", server_list_favorite_count());
     cJSON_AddBoolToObject(root, "onboarded", onboard_complete());
+#ifdef BOARD_VIBRATE
+    cJSON_AddBoolToObject(root, "vibrate_supported", true);
+#else
+    cJSON_AddBoolToObject(root, "vibrate_supported", false);
+#endif
+    cJSON_AddStringToObject(root, "vibrate", settings_vibrate_name(g_settings.vibrate));
 #if CONFIG_EL_LINUX
     cJSON_AddBoolToObject(root, "crash_reports", false);
 #else
@@ -739,6 +747,26 @@ static esp_err_t h_server_favorite(httpd_req_t *req)
     if (err != ESP_OK) return send_error(req, "500 Internal Server Error", "Couldn't save the server list.");
     cJSON *root = cJSON_CreateObject();
     cJSON_AddBoolToObject(root, "favorite", fav);
+    return send_json(req, root);
+}
+
+// POST /api/vibrate {"vibrate": "off"|"light"|"medium"|"strong"}
+static esp_err_t h_vibrate(httpd_req_t *req)
+{
+    cJSON *j = read_json(req);
+    if (!j) return send_error(req, "400 Bad Request", "Bad request.");
+    uint8_t level;
+    bool valid = settings_vibrate_parse(json_str(j, "vibrate"), &level);
+    cJSON_Delete(j);
+    if (!valid) return send_error(req, "400 Bad Request", "Choose off, light, medium or strong.");
+    uint8_t previous = g_settings.vibrate;
+    g_settings.vibrate = level;
+    if (settings_save() != ESP_OK) {
+        g_settings.vibrate = previous;
+        return send_error(req, "500 Internal Server Error", "Couldn't save the setting.");
+    }
+    cJSON *root = cJSON_CreateObject();
+    cJSON_AddStringToObject(root, "vibrate", settings_vibrate_name(level));
     return send_json(req, root);
 }
 
@@ -1045,6 +1073,7 @@ esp_err_t web_config_start(void)
         {.uri = "/api/sd/import", .method = HTTP_POST, .handler = h_sd_import},
         {.uri = "/api/ota/check", .method = HTTP_POST, .handler = h_ota_check},
         {.uri = "/api/ota/install", .method = HTTP_POST, .handler = h_ota_install},
+        {.uri = "/api/vibrate", .method = HTTP_POST, .handler = h_vibrate},
 #if !CONFIG_EL_LINUX
         {.uri = "/api/crash", .method = HTTP_GET, .handler = h_crash_list},
         {.uri = "/api/crash/file", .method = HTTP_GET, .handler = h_crash_file},

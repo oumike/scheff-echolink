@@ -98,7 +98,7 @@ static void reset_response(void) {
     for name in (
         "h_status", "h_scan", "h_wifi", "h_account", "h_servers", "h_server_save", "h_server_delete",
         "h_server_favorite", "h_export_download", "h_import_upload", "h_sd_export", "h_sd_import",
-        "h_ota_check", "h_ota_install",
+        "h_ota_check", "h_ota_install", "h_vibrate",
     ):
         code += f"\n#define {name} action\n"
     code += function("main/web_config.c", "esp_err_t web_config_start(")

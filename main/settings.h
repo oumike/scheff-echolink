@@ -4,6 +4,15 @@
 #include <stdint.h>
 #include "esp_err.h"
 
+// Strength of the buzz when a call comes in or someone starts talking (only
+// boards with a vibration motor use it). Stored as a u8.
+typedef enum {
+    VIBRATE_OFF,
+    VIBRATE_LIGHT,
+    VIBRATE_MEDIUM,
+    VIBRATE_STRONG,
+} settings_vibrate_t;
+
 typedef struct {
     char callsign[16];
     char password[40];
@@ -15,6 +24,7 @@ typedef struct {
     bool accept_incoming;
     uint8_t volume;    // 0-100
     uint8_t mic_gain;  // dB, 0-42
+    uint8_t vibrate;   // settings_vibrate_t
 } settings_t;
 
 // Loaded at boot from NVS, falling back to Kconfig defaults.
@@ -27,3 +37,9 @@ esp_err_t settings_save(void);
 // ESP_ERR_NOT_FOUND for an unknown key, ESP_ERR_INVALID_ARG for a bad value.
 esp_err_t settings_set(const char *key, const char *value);
 void settings_print(void);
+
+// "off", "light", "medium" or "strong"; out-of-range values read as "medium".
+const char *settings_vibrate_name(uint8_t v);
+
+// Parses a vibrate name (any case) into `out`. False for anything else.
+bool settings_vibrate_parse(const char *name, uint8_t *out);

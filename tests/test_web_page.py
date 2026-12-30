@@ -31,7 +31,7 @@ def run_page(body, authorized=False):
 const assert = require('node:assert/strict');
 const vm = require('node:vm');
 const calls = [], downloads = [], intervals = [];
-let joinState = 'idle', loginError = false, ota;
+let joinState = 'idle', loginError = false, ota, vibrateSupported = false;
 for (const element of Object.values(elements)) {
   Object.assign(element, {
     style: {}, classList: {toggle(){}}, focus(){},
@@ -65,11 +65,13 @@ const page = vm.createContext({
       wifi: {connected:true, ssid:'LAN', ip:'192.0.2.1'},
       account: {callsign:'N0CALL', has_password:true, name:'Local', location:''},
       dir: {logged_in:true, count:1}, servers:0, favorites:0,
-      ap: {active:false}, join: {state:joinState}, ota
+      ap: {active:false}, join: {state:joinState}, ota,
+      vibrate_supported: vibrateSupported, vibrate: 'medium'
     });
     if (path.startsWith('/api/servers?')) return response(200, {page:0, more:false, servers:[]});
     if (path === '/api/servers/export') return response(200, {});
     if (path === '/api/servers/import') return response(200, {settings:true, count:1});
+    if (path === '/api/vibrate') return response(200, {vibrate: JSON.parse(options.body).vibrate});
     if (path === '/api/wifi') { joinState = 'ok'; return response(200, {}); }
     if (path === '/api/ota/install') { ota = {...ota, state:'installing', percent:0}; return response(200, {ok:true}); }
     throw new Error('unexpected request: ' + path);
@@ -136,6 +138,23 @@ assert.equal(elements.config.hidden, true);
 assert.match(elements.bmsg.textContent, /current access code/);
 """, authorized=True)
 
+
+    def test_vibration_control_only_with_a_motor_and_saves_the_choice(self):
+        run_page(r"""
+assert.equal(elements['s-dev'].hidden, true);
+vibrateSupported = true;
+await page.refresh();
+assert.equal(elements['s-dev'].hidden, false);
+assert.equal(elements.vib.value, 'medium');
+elements.vib.value = 'strong';
+await elements.vib.onchange();
+const post = calls.find(call=>call.path === '/api/vibrate');
+assert.equal(post.method, 'POST');
+assert.deepEqual(JSON.parse(post.body), {vibrate:'strong'});
+assert.match(elements.vmsg.textContent, /strong/i);
+await page.refresh();
+assert.equal(elements.vib.value, 'strong');
+""", authorized=True)
 
     def test_firmware_update_section_offers_an_available_release_and_installs_it(self):
         run_page(r"""

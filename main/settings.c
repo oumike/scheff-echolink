@@ -14,7 +14,7 @@
 
 settings_t g_settings;
 
-typedef enum { F_STR, F_BOOL, F_U8 } ftype_t;
+typedef enum { F_STR, F_BOOL, F_U8, F_VIBRATE } ftype_t;
 
 typedef struct {
     const char *key;
@@ -36,7 +36,26 @@ static const field_t FIELDS[] = {
     {"accept_incoming", F_BOOL, offsetof(settings_t, accept_incoming), 1, false},
     {"volume", F_U8, offsetof(settings_t, volume), 1, false},
     {"mic_gain", F_U8, offsetof(settings_t, mic_gain), 1, false},
+    {"vibrate", F_VIBRATE, offsetof(settings_t, vibrate), 1, false},
 };
+
+static const char *const VIBRATE_NAMES[] = {"off", "light", "medium", "strong"};
+
+const char *settings_vibrate_name(uint8_t v)
+{
+    return VIBRATE_NAMES[v <= VIBRATE_STRONG ? v : VIBRATE_MEDIUM];
+}
+
+bool settings_vibrate_parse(const char *name, uint8_t *out)
+{
+    for (uint8_t i = 0; i <= VIBRATE_STRONG; i++) {
+        if (!strcasecmp(name, VIBRATE_NAMES[i])) {
+            *out = i;
+            return true;
+        }
+    }
+    return false;
+}
 #define NFIELDS (sizeof(FIELDS) / sizeof(FIELDS[0]))
 
 // NVS keys are limited to 15 chars; all of ours fit.
@@ -56,6 +75,7 @@ static void set_defaults(settings_t *s)
 #endif
     s->volume = 70;
     s->mic_gain = 30;
+    s->vibrate = VIBRATE_MEDIUM;
 }
 
 static void upcase(char *s)
@@ -87,6 +107,7 @@ esp_err_t settings_load(void)
     }
     nvs_close(h);
     upcase(g_settings.callsign);
+    if (g_settings.vibrate > VIBRATE_STRONG) g_settings.vibrate = VIBRATE_MEDIUM;
     return ESP_OK;
 }
 
@@ -128,6 +149,8 @@ esp_err_t settings_set(const char *key, const char *value)
             *(uint8_t *)p = v;
             return ESP_OK;
         }
+        case F_VIBRATE:
+            return settings_vibrate_parse(value, p) ? ESP_OK : ESP_ERR_INVALID_ARG;
         }
     }
     return ESP_ERR_NOT_FOUND;
@@ -147,6 +170,9 @@ void settings_print(void)
             break;
         case F_U8:
             printf("  %-16s %u\n", f->key, *(const uint8_t *)p);
+            break;
+        case F_VIBRATE:
+            printf("  %-16s %s\n", f->key, settings_vibrate_name(*(const uint8_t *)p));
             break;
         }
     }

@@ -113,6 +113,9 @@ def storage_program():
     code = COMMON + '#include <expat.h>\n'
     code += header("main/el_directory.h") + header("main/server_list.h")
     code += header("main/settings.h") + "\nsettings_t g_settings;\n" + STORAGE
+    code += function("main/settings.c", "static const char *const VIBRATE_NAMES") + ";\n"
+    code += function("main/settings.c", "bool settings_vibrate_parse")
+    code += function("main/settings.c", "const char *settings_vibrate_name")
     for module in ("xml", "file_store"):
         if (ROOT / f"main/{module}.c").exists():
             code += header(f"main/{module}.h") + implementation(f"main/{module}.c")
@@ -438,6 +441,50 @@ int main(void) {
     assert(server_list_search("KEEP-R", &entry, 1) == 1);
     assert(!strcmp(entry.desc, original.desc) && !strcmp(entry.host, original.host));
     assert(entry.ip == original.ip && entry.manual && entry.favorite);
+    free(s_list);
+}
+""")
+
+    def test_backup_vibrate_round_trips_defaults_and_rejects_unknown(self):
+        self.run_storage(r"""
+static char exported[4096];
+static esp_err_t collect(void *ctx, const char *data, size_t n) {
+    size_t used = strlen(exported);
+    assert(used + n < sizeof(exported));
+    memcpy(exported + used, data, n);
+    exported[used + n] = 0;
+    return ESP_OK;
+}
+static char backup[2048];
+static void make_backup(const char *extra) {
+    snprintf(backup, sizeof(backup),
+             "<echolink-backup version=\"1\"><settings version=\"1\" callsign=\"N0TEST\" password=\"\" "
+             "name=\"\" location=\"\" dir_server=\"x\" wifi_ssid=\"\" wifi_pass=\"\" "
+             "accept_incoming=\"true\" volume=\"70\" mic_gain=\"30\"%s/><servers/></echolink-backup>", extra);
+}
+int main(void) {
+    seed();
+    g_settings.volume = 70;
+    g_settings.vibrate = VIBRATE_LIGHT;
+    assert(backup_write(collect, NULL) == ESP_OK);
+    assert(strstr(exported, "vibrate=\"light\""));
+    settings_t restored;
+    bool found;
+    assert(backup_parse_settings(exported, &restored, &found) == ESP_OK && found);
+    assert(restored.vibrate == VIBRATE_LIGHT);
+
+    make_backup("");
+    restored.vibrate = VIBRATE_OFF;
+    assert(backup_parse_settings(backup, &restored, &found) == ESP_OK && found);
+    assert(restored.vibrate == VIBRATE_MEDIUM);
+
+    make_backup(" vibrate=\"Strong\"");
+    assert(backup_parse_settings(backup, &restored, &found) == ESP_OK && restored.vibrate == VIBRATE_STRONG);
+
+    make_backup(" vibrate=\"loud\"");
+    assert(backup_parse_settings(backup, &restored, &found) != ESP_OK);
+    make_backup(" vibrate=\"3\"");
+    assert(backup_parse_settings(backup, &restored, &found) != ESP_OK);
     free(s_list);
 }
 """)

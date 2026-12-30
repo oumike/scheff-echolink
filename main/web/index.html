@@ -90,6 +90,18 @@ button.plain{background:#2a2f38}button.stop{background:var(--stop)}
   <button id="save" class="go" type="button">Save account</button>
   <div id="amsg" class="msg"></div>
 </section>
+<section id="s-dev" hidden>
+  <h2>Device</h2>
+  <label for="vib">Vibration</label>
+  <select id="vib">
+    <option value="off">Off</option>
+    <option value="light">Light</option>
+    <option value="medium">Medium</option>
+    <option value="strong">Strong</option>
+  </select>
+  <p class="hint">A short buzz when a call comes in or someone starts talking.</p>
+  <div id="vmsg" class="msg"></div>
+</section>
 <section id="s-srv">
   <h2>Servers</h2>
   <p class="hint">Edits go to echolink-servers.xml. The default list is kept as a backup.</p>
@@ -182,6 +194,8 @@ async function refresh(){
   const first=!unlocked;setUnlocked(true);
   if(first){$('letter').value=s.favorites?'*':'A';loadServers();$('s-crash').hidden=!s.crash_reports;if(s.crash_reports)loadCrash()}
   applyOta(s.ota);
+  if(s.vibrate_supported&&$('s-dev').hidden)$('vib').value=s.vibrate;
+  $('s-dev').hidden=!s.vibrate_supported;
   const w=s.wifi,a=s.account;
   $('status').innerHTML=
     row('Wi-Fi',w.connected?esc(w.ssid)+' ('+esc(w.ip)+')':(w.ssid?'connecting to '+esc(w.ssid)+'…':'not set up'))+
@@ -258,6 +272,10 @@ $('save').onclick=async()=>{
     await api('/api/account',{callsign:$('call').value.trim(),password:$('apass').value,name:$('name').value.trim(),location:$('loc').value.trim()});
     msg($('amsg'),'ok','Saved. The device is logging in to EchoLink.');$('apass').value='';filled=false;
   }catch(e){msg($('amsg'),'err',e.message)}
+};
+$('vib').onchange=async()=>{
+  try{const j=await api('/api/vibrate',{vibrate:$('vib').value});msg($('vmsg'),'ok','Vibration set to '+j.vibrate+'.')}
+  catch(e){msg($('vmsg'),'err',e.message)}
 };
 // ---- servers ----
 const LET='*ABCDEFGHIJKLMNOPQRSTUVWXYZ#';
