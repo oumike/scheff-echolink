@@ -2,8 +2,9 @@
 
 An EchoLink client for the **LilyGO T-Display-P4** (ESP32-P4), **M5Stack
 Tab5** (ESP32-P4), **LilyGO T-Deck Plus** (ESP32-S3), **Seeed Wio Tracker
-L2** (ESP32-S3), **M5Stack Cardputer-Adv** (ESP32-S3) and the **M5Stack
-CardputerZero** (Raspberry Pi CM0, Linux).
+L2** (ESP32-S3), **M5Stack Cardputer-Adv** (ESP32-S3), **Waveshare
+ESP32-S3-LR1121-OLED-1.54** (ESP32-S3) and the **M5Stack CardputerZero**
+(Raspberry Pi CM0, Linux).
 It uses
 each board's onboard display, microphone, speaker and Wi-Fi hardware so you
 can connect to EchoLink stations, links, repeaters and conferences without a
@@ -31,7 +32,7 @@ from `site/` by the Pages workflow, which also runs after every release.
   decode → 240 ms jitter buffer → speaker.
 - Half-duplex PTT: hold **BOOT** on T-Display-P4, hold **Space** on T-Deck
   Plus, hold the **user button** on Wio Tracker L2, hold **Space** or **G0** on
-  Cardputer-Adv, hold the on-screen talk
+  Cardputer-Adv, hold **PTT** on the Waveshare LR1121, hold the on-screen talk
   button (the only option on the Tab5), or use the `ptt` console command.
 - USB headset on the Tab5's USB-A port (see below).
 - Serial console for setup and operation. Settings are saved in NVS.
@@ -123,6 +124,39 @@ when no text field has focus), **`** is Back (fn+` types it, shift+` gives
 minus and = (+) keys set the volume when no text field has focus (fn+- /
 fn+= anywhere). The IMU and the expansion port stay off; nothing
 has been checked on a device yet.
+
+## Hardware notes (Waveshare ESP32-S3-LR1121-OLED-1.54)
+
+| Function | Details |
+| --- | --- |
+| Display | SSD1309 128x64 one-bit OLED at I2C 0x3C (SDA 13 / SCL 14), through Waveshare's `esp_oled_ssd1309` driver; contrast is the brightness |
+| Audio | ES8311 DAC at 0x18 and ES7210 microphone ADC at 0x40 on one I2S port: MCLK 17, BCLK 18, WS 21, DOUT 16, DIN 15. Only MIC1 and MIC2 are recorded (averaged); MIC3 carries the speaker. NS4150B amplifier enable on GPIO8 |
+| Wi-Fi | Native ESP32-S3 Wi-Fi |
+| Buttons | PTT = GPIO6, MENU = GPIO5, BOOT = GPIO0 (all active low), PWR = GPIO4 (also the hardware power switch) |
+| Vibration | Motor on GPIO9, LEDC PWM |
+| Storage | microSD over 1-bit SDMMC: CLK 12, CMD 10, D0 11 |
+| Battery | BQ27220 fuel gauge at 0x55 (charge and charging state) |
+
+The LR1121 LoRa radio isn't used: its CS (GPIO42) is held high. There is no
+touch screen, so the board runs its own small UI (`ui_oled.c`) instead of
+the touch screens. Set up Wi-Fi and the account, and pick favorites, on the
+[web config](#web-config); the device then calls and talks with four buttons:
+
+| Button | Short press | Long press (1 s) |
+| --- | --- | --- |
+| PTT | connected: hold to talk | idle: call the favorite shown (releasing doesn't key) |
+| MENU | idle: next favorite; connected: "Disconnect?", press again within 3 s to confirm | Info screen (SSID, IP, access code, version) |
+| BOOT | volume +10 | screen off |
+| PWR | volume −10 | — (held 3 s it switches the board off) |
+
+Holding MENU and BOOT together for 3 s starts the setup hotspot for 10
+minutes; after setup, the hotspot also comes up by itself when Wi-Fi has had
+no address for a minute. The screen turns off after a minute without a button
+(an incoming call or someone talking lights it again), and the first press on
+a dark screen only wakes it, except PTT. The motor buzzes when a call comes in
+and when the other station starts talking; set its strength (off, light,
+medium, strong) in the web config's Device section. Pins follow Waveshare's
+examples and the scheff-zello port; nothing has been checked on a device yet.
 
 ## Hardware notes (Tab5)
 
@@ -224,6 +258,7 @@ scripts/build-upload-monitor.sh --tab5          # select M5Stack Tab5
 scripts/build-upload-monitor.sh --tdeck-plus    # select T-Deck Plus
 scripts/build-upload-monitor.sh --wio-tracker-l2  # select Wio Tracker L2
 scripts/build-upload-monitor.sh --cardputer-adv   # select M5Stack Cardputer-Adv
+scripts/build-upload-monitor.sh --waveshare-lr1121  # select Waveshare ESP32-S3-LR1121-OLED-1.54
 scripts/build-upload-monitor.sh --tdisplay-p4   # explicitly select T-Display-P4
 scripts/build-upload-monitor.sh -Z             # CardputerZero: build the .deb, install on mike@basil
 scripts/build-upload-monitor.sh -Z --cz-host=user@host  # ... on another CardputerZero
@@ -370,8 +405,8 @@ You can do the same onboarding from a phone or computer.
   Five incorrect attempts block login for 30 seconds.
 - **Until Wi-Fi connects**, the device runs an open setup hotspot (no password)
   named `Scheff-EchoLink-P4-XXXX`, `Scheff-EchoLink-Tab5-XXXX`,
-  `Scheff-EchoLink-TDeck-XXXX`, `Scheff-EchoLink-WioL2-XXXX` or
-  `Scheff-EchoLink-CPAdv-XXXX`. Join it and phones open the setup page by
+  `Scheff-EchoLink-TDeck-XXXX`, `Scheff-EchoLink-WioL2-XXXX`,
+  `Scheff-EchoLink-CPAdv-XXXX` or `Scheff-EchoLink-WSLR-XXXX`. Join it and phones open the setup page by
   themselves; otherwise browse to `http://192.168.4.1`. Because it's open,
   the Wi-Fi and EchoLink passwords you enter there cross the air
   unencrypted.
@@ -389,7 +424,10 @@ The page also manages servers:
   servers, followed by every other station online in the directory. ☆/★
   toggles a favorite; favoriting a directory station saves it. You can add, edit or
   delete one; changes go to `echolink-servers.xml`, and the device's list
-  updates straight away.
+  updates straight away. **Connect** on a station calls it; while a call is
+  up, a bar at the top shows who it's with (and who's talking) and has a
+  **Disconnect** button. A call already in progress is never replaced: the
+  page says so instead.
 - **Backup:**
   - **Download complete backup** saves `scheff-echolink-backup.xml` to your
     computer. It includes every persisted setting, your favorite stations and any
@@ -583,6 +621,9 @@ main/
   *_tdeck.c        T-Deck Plus board, display, audio, keyboard PTT and SD
   *_wio_l2.c       Wio Tracker L2 board, display, audio and SD
   *_cardputer_adv.c  Cardputer-Adv board, display, audio and TCA8418 keyboard
+  *_waveshare_lr1121.c  Waveshare LR1121 board (fuel gauge, motor), audio and OLED
+  ui_oled.c        the Waveshare LR1121's button-and-OLED UI (timing rules
+                   in oled_logic.c); qso_target.c picks what a favorite dials
                    (its microSD shares sdcard_tdeck.c)
   mem_caps.h       large allocations in PSRAM, or internal RAM without it
   *_tab5.c         Tab5 board, display and audio (panel_tab5_init.h: panel init lists)

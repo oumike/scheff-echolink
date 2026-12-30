@@ -3,5 +3,6 @@
   { "env": "tab5", "name": "M5Stack Tab5", "chip": "ESP32-P4" },
   { "env": "tdeck-plus", "name": "LilyGO T-Deck Plus", "chip": "ESP32-S3" },
   { "env": "wio-tracker-l2", "name": "Seeed Wio Tracker L2", "chip": "ESP32-S3" },
-  { "env": "cardputer-adv", "name": "M5Stack Cardputer-Adv", "chip": "ESP32-S3" }
+  { "env": "cardputer-adv", "name": "M5Stack Cardputer-Adv", "chip": "ESP32-S3" },
+  { "env": "waveshare-lr1121", "name": "Waveshare ESP32-S3-LR1121-OLED-1.54", "chip": "ESP32-S3" }
 ]
