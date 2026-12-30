@@ -38,6 +38,8 @@ static const char *TAG = "ota";
 #define BOARD_SLUG "wio-tracker-l2"
 #elif CONFIG_EL_BOARD_CARDPUTER_ADV
 #define BOARD_SLUG "cardputer-adv"
+#elif CONFIG_EL_BOARD_WAVESHARE_LR1121
+#define BOARD_SLUG "waveshare-lr1121"
 #else
 #error "No release image name for this board"
 #endif

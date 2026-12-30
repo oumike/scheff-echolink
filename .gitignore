@@ -16,6 +16,8 @@ sdkconfig.tdeck-plus
 sdkconfig.tdeck-plus.old
 sdkconfig.cardputer-adv
 sdkconfig.cardputer-adv.old
+sdkconfig.waveshare-lr1121
+sdkconfig.waveshare-lr1121.old
 
 # OTA signing key: keep a backup somewhere safe, never commit it.
 ota_signing_key.pem

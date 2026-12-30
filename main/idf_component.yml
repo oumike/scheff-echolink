@@ -8,6 +8,14 @@ dependencies:
   lvgl/lvgl: "~9.3"
   espressif/esp_lvgl_port: "^2.6"
 
+  # The Waveshare ESP32-S3-LR1121-OLED-1.54's SSD1309: the version Waveshare's
+  # own examples for the board use. Fetched for every ESP32-S3 board, as
+  # requirements are resolved before the board is known (main/CMakeLists.txt).
+  waveshare/esp_oled_ssd1309:
+    version: "1.0.2"
+    rules:
+      - if: "target in [esp32s3]"
+
   espressif/esp_wifi_remote:
     version: ">=1.6.1,<2.0"
     rules:

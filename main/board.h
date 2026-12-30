@@ -1,8 +1,8 @@
 #pragma once
 
 // Board support for the LilyGO T-Display-P4, M5Stack Tab5, LilyGO T-Deck Plus,
-// Seeed Wio Tracker L2, M5Stack Cardputer-Adv and M5Stack CardputerZero (Linux)
-// targets. CONFIG_EL_BOARD_* selects the board.
+// Seeed Wio Tracker L2, M5Stack Cardputer-Adv, Waveshare
+// ESP32-S3-LR1121-OLED-1.54 and M5Stack CardputerZero (Linux) targets. CONFIG_EL_BOARD_* selects the board.
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -206,6 +206,59 @@
 
 // The G0 button on the top edge, active low: hold to talk.
 #define BOARD_BOOT_BUTTON     0
+#elif CONFIG_EL_BOARD_WAVESHARE_LR1121
+// Waveshare ESP32-S3-LR1121-OLED-1.54. Pins follow Waveshare's hardware docs,
+// schematic and factory demo, and scheff-zello. The LR1121 radio and the RTC
+// are unused.
+#define BOARD_NAME           "Waveshare ESP32-S3-LR1121-OLED-1.54"
+#define BOARD_HOSTNAME       "scheff-echolink-wslr"
+#define BOARD_AP_SSID_PREFIX "Scheff-EchoLink-WSLR"
+#define BOARD_PTT_HINT       "the PTT button"
+
+// One I2C bus: SSD1309 OLED (0x3C), ES8311 DAC (0x18), ES7210 mic ADC (0x40),
+// PCF85063A RTC (0x51), BQ27220 fuel gauge (0x55).
+#define BOARD_I2C_SDA        13
+#define BOARD_I2C_SCL        14
+#define BOARD_OLED_ADDR    0x3C
+#define BOARD_BQ27220_ADDR 0x55
+
+// Audio on I2S0: ES8311 DAC into the NS4150B amplifier, and the ES7210 ADC
+// from the two microphones (MIC1, MIC2; MIC3 is the speaker looped back and
+// must never be recorded), sharing the clocks.
+#define BOARD_I2S_MCLK       17
+#define BOARD_I2S_BCLK       18
+#define BOARD_I2S_WS         21
+#define BOARD_I2S_DOUT       16  // S3 -> ES8311
+#define BOARD_I2S_DIN        15  // ES7210 -> S3
+#define BOARD_ES8311_ADDR  0x18
+#define BOARD_ES7210_ADDR  0x40
+#define BOARD_PA_EN           8  // NS4150B enable, high = on
+
+// Vibration motor through a MOSFET, high = on.
+#define BOARD_VIBRATE         9
+
+// microSD, 1-bit SDMMC through the GPIO matrix (sdcard_wio_l2.c).
+#define BOARD_SD_CLK         12
+#define BOARD_SD_CMD         10
+#define BOARD_SD_D0          11
+
+// LR1121 chip select, held high so the radio stays quiet.
+#define BOARD_LORA_CS        42
+
+// Buttons. BOOT (also the strap), MENU and PTT are active low on internal
+// pull-ups. PWR has an external pull-up and an undocumented polarity
+// (ui_oled.c learns it); held 3 s it is the hardware power switch.
+#define BOARD_BOOT_BUTTON     0
+#define BOARD_MENU_BUTTON     5
+#define BOARD_PTT_BUTTON      6
+#define BOARD_PWR_BUTTON      4
+
+// A short buzz: level is a settings_vibrate_t (off, light, medium, strong).
+// Returns at once; a timer ends the pulse. OFF does nothing.
+esp_err_t board_vibrate(uint8_t level);
+
+// True while the fuel gauge reports current flowing into the battery.
+bool board_charging(void);
 #else
 #error "No supported board selected (EL_BOARD in menuconfig)"
 #endif
@@ -232,8 +285,8 @@ esp_err_t board_usb_host_power(bool on);
 esp_err_t board_screen_reset_release(bool released);
 esp_err_t board_touch_reset_release(bool released);
 
-// Reads the state of charge (0-100%): the BQ27220 gauge on the T-Display-P4,
-// an estimate from the pack voltage on the Tab5.
+// Reads the state of charge (0-100%): the BQ27220 gauge on the T-Display-P4
+// and the Waveshare LR1121, an estimate from the pack voltage on the Tab5.
 esp_err_t board_battery_percent(uint8_t *percent);
 
 #if !CONFIG_EL_LINUX

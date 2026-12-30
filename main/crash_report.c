@@ -37,6 +37,9 @@ static const char *TAG = "crash";
 #elif CONFIG_EL_BOARD_WIO_TRACKER_L2
 #define RING_SIZE (6 * 1024)
 #define BOARD_NAME "Seeed Wio Tracker L2"
+#elif CONFIG_EL_BOARD_WAVESHARE_LR1121
+#define RING_SIZE (6 * 1024)
+#define BOARD_NAME "Waveshare ESP32-S3-LR1121-OLED-1.54"
 #elif CONFIG_EL_BOARD_CARDPUTER_ADV
 #define RING_SIZE (4 * 1024)  // no PSRAM at all
 #define BOARD_NAME "M5Stack Cardputer-Adv"

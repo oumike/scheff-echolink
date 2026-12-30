@@ -19,6 +19,10 @@ bool display_windowed(void);
 // ST7789V2 1.14" LCD (135x240 portrait), turned landscape.
 #define DISPLAY_H_RES 240
 #define DISPLAY_V_RES 135
+#elif CONFIG_EL_BOARD_WAVESHARE_LR1121
+// SSD1309 1.54" OLED (I2C), 128x64, one bit per pixel.
+#define DISPLAY_H_RES 128
+#define DISPLAY_V_RES 64
 #elif CONFIG_IDF_TARGET_ESP32S3
 #define DISPLAY_H_RES 320
 #define DISPLAY_V_RES 240
@@ -39,10 +43,11 @@ esp_err_t display_init(void);
 bool display_lock(void);
 void display_unlock(void);
 
-// Panel brightness, normalized to 0-255.
+// Panel brightness, normalized to 0-255 (the OLED's contrast on the Waveshare
+// LR1121).
 void display_set_brightness(uint8_t level);
 
-#if CONFIG_EL_BOARD_TAB5
+#if CONFIG_EL_BOARD_TAB5 || CONFIG_EL_BOARD_WAVESHARE_LR1121
 // Switches the backlight off, or back on at the last brightness set.
 void display_backlight(bool on);
 #endif
