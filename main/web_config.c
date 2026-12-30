@@ -60,7 +60,10 @@ extern const char index_html_end[] asm("_binary_index_html_end");
 
 static httpd_handle_t s_httpd;
 static volatile bool s_dns_run;
+static volatile bool s_dns_alive;
 static bool s_ap_stop_pending;
+// A hotspot started with web_config_hotspot_start(): its owner stops it.
+static volatile bool s_ap_on_request;
 static char s_access_code[AUTH_CODE_BYTES * 2 + 1];
 static char s_session_token[AUTH_TOKEN_BYTES * 2 + 1];
 static unsigned s_auth_failures;
@@ -83,6 +86,7 @@ static void dns_task(void *arg)
         ESP_LOGE(TAG, "DNS bind failed");
         if (fd >= 0) close(fd);
         s_dns_run = false;
+        s_dns_alive = false;
         vTaskDelete(NULL);
     }
     struct timeval tv = {.tv_sec = 1};
@@ -116,6 +120,7 @@ static void dns_task(void *arg)
         sendto(fd, buf, len, 0, (struct sockaddr *)&from, fl);
     }
     close(fd);
+    s_dns_alive = false;
     vTaskDelete(NULL);
 }
 
@@ -947,9 +952,18 @@ static esp_err_t h_not_found(httpd_req_t *req, httpd_err_code_t err)
 
 // ---- hotspot lifetime ------------------------------------------------------
 
+static void dns_start(void)
+{
+    s_dns_run = true;
+    // A task still winding down (it checks once a second) just carries on.
+    if (s_dns_alive) return;
+    s_dns_alive = true;
+    if (xTaskCreate(dns_task, "web_dns", 3072, NULL, 4, NULL) != pdPASS) s_dns_alive = s_dns_run = false;
+}
+
 static void ap_stop_task(void *arg)
 {
-    while (net_wifi_ap_active()) {
+    while (net_wifi_ap_active() && !s_ap_on_request) {
         while (net_wifi_ap_active() && !net_wifi_has_ip()) vTaskDelay(pdMS_TO_TICKS(500));
         if (!net_wifi_ap_active()) break;
 
@@ -958,7 +972,7 @@ static void ap_stop_task(void *arg)
                (int32_t)(deadline - xTaskGetTickCount()) > 0) {
             vTaskDelay(pdMS_TO_TICKS(500));
         }
-        if (net_wifi_has_ip()) {
+        if (net_wifi_has_ip() && !s_ap_on_request) {
             s_dns_run = false;
             net_wifi_ap_stop();
         }
@@ -969,10 +983,32 @@ static void ap_stop_task(void *arg)
 
 static void onboard_changed(void)
 {
-    if (net_wifi_ap_active() && !s_ap_stop_pending) {
+    if (net_wifi_ap_active() && !s_ap_stop_pending && !s_ap_on_request) {
         s_ap_stop_pending = true;
         if (xTaskCreate(ap_stop_task, "web_ap_stop", 3072, NULL, 3, NULL) != pdPASS) s_ap_stop_pending = false;
     }
+}
+
+esp_err_t web_config_hotspot_start(void)
+{
+    s_ap_on_request = true;
+    esp_err_t err = net_wifi_ap_start();
+    if (err != ESP_OK) {
+        s_ap_on_request = false;
+        return err;
+    }
+    dns_start();
+    ESP_LOGI(TAG, "setup hotspot up (on request)");
+    return ESP_OK;
+}
+
+void web_config_hotspot_stop(void)
+{
+    if (!s_ap_on_request) return;
+    s_ap_on_request = false;
+    s_dns_run = false;
+    net_wifi_ap_stop();
+    ESP_LOGI(TAG, "setup hotspot down (on request)");
 }
 
 // ---- crash reports ---------------------------------------------------------
@@ -1162,8 +1198,7 @@ esp_err_t web_config_start(void)
     // Until onboarding is done, also offer the setup hotspot. Its monitor
     // turns it off after station Wi-Fi has a confirmed IP.
     if (!onboard_complete() && net_wifi_ap_start() == ESP_OK) {
-        s_dns_run = true;
-        xTaskCreate(dns_task, "web_dns", 3072, NULL, 4, NULL);
+        dns_start();
         onboard_changed();
     }
     ESP_LOGI(TAG, "web config on port %u%s", (unsigned)cfg.server_port, net_wifi_ap_active() ? " (setup hotspot up)" : "");

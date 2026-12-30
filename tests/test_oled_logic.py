@@ -114,5 +114,50 @@ class OledLogicTests(unittest.TestCase):
         """)
 
 
+    def test_fav_select_clamps(self):
+        self.check(r"""
+            assert(fav_select(0, 0) == 0);
+            assert(fav_select(5, 0) == 0);
+            assert(fav_select(2, 3) == 2);
+            assert(fav_select(3, 3) == 2);
+            assert(fav_select(9, 1) == 0);
+        """)
+
+    def test_ptt_idle_action(self):
+        self.check(r"""
+            assert(ptt_idle_action(3, true) == PTT_IDLE_CALL);
+            assert(ptt_idle_action(0, true) == PTT_IDLE_NO_FAVORITES);
+            assert(ptt_idle_action(3, false) == PTT_IDLE_OFFLINE);
+            assert(ptt_idle_action(0, false) == PTT_IDLE_OFFLINE);
+        """)
+
+    def test_disconnect_confirm(self):
+        self.check(r"""
+            for (uint32_t t0 = 0; t0 != 2; t0++) {
+                uint32_t base = t0 ? 0xFFFFFFFFu - 1000 : 100;
+                confirm_t c = {0};
+                assert(!confirm_press(&c, base));
+                confirm_open(&c, base);
+                assert(c.open);
+                confirm_poll(&c, true, base + 2999);
+                assert(c.open);
+                assert(confirm_press(&c, base + 2999));
+                assert(!c.open);
+
+                confirm_open(&c, base);
+                assert(!confirm_press(&c, base + 3000));
+                assert(!c.open);
+
+                confirm_open(&c, base);
+                confirm_poll(&c, true, base + 3000);
+                assert(!c.open);
+
+                confirm_open(&c, base);
+                confirm_poll(&c, false, base + 500);
+                assert(!c.open);
+                assert(!confirm_press(&c, base + 600));
+            }
+        """)
+
 if __name__ == "__main__":
     unittest.main()

@@ -34,3 +34,17 @@ typedef struct { bool held; uint32_t since; bool fired; } combo_t;
 
 bool combo_poll(combo_t *c, bool menu_down, bool boot_down, uint32_t now_ms);
 bool combo_engaged(const combo_t *c);
+
+#include <stddef.h>
+
+size_t fav_select(size_t index, size_t count);
+
+typedef enum { PTT_IDLE_NONE, PTT_IDLE_CALL, PTT_IDLE_NO_FAVORITES, PTT_IDLE_OFFLINE } ptt_idle_t;
+
+ptt_idle_t ptt_idle_action(size_t fav_count, bool logged_in);
+
+typedef struct { bool open; uint32_t since; } confirm_t;
+
+void confirm_open(confirm_t *c, uint32_t now_ms);
+bool confirm_press(confirm_t *c, uint32_t now_ms);
+void confirm_poll(confirm_t *c, bool connected, uint32_t now_ms);

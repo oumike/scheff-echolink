@@ -131,3 +131,36 @@ bool combo_engaged(const combo_t *c)
 {
     return c->held;
 }
+
+size_t fav_select(size_t index, size_t count)
+{
+    if (count == 0) return 0;
+    return index < count ? index : count - 1;
+}
+
+ptt_idle_t ptt_idle_action(size_t fav_count, bool logged_in)
+{
+    if (!logged_in) return PTT_IDLE_OFFLINE;
+    if (fav_count == 0) return PTT_IDLE_NO_FAVORITES;
+    return PTT_IDLE_CALL;
+}
+
+#define CONFIRM_MS 3000
+
+void confirm_open(confirm_t *c, uint32_t now_ms)
+{
+    c->open = true;
+    c->since = now_ms;
+}
+
+bool confirm_press(confirm_t *c, uint32_t now_ms)
+{
+    bool ok = c->open && (uint32_t)(now_ms - c->since) < CONFIRM_MS;
+    c->open = false;
+    return ok;
+}
+
+void confirm_poll(confirm_t *c, bool connected, uint32_t now_ms)
+{
+    if (c->open && (!connected || (uint32_t)(now_ms - c->since) >= CONFIRM_MS)) c->open = false;
+}

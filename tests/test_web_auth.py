@@ -81,7 +81,7 @@ static void onboard_set_web_cb(void (*callback)(void)) {}
 static bool onboard_complete(void) { return true; }
 static bool net_wifi_ap_active(void) { return false; }
 static esp_err_t net_wifi_ap_start(void) { return ESP_FAIL; }
-static void dns_task(void *arg) {}
+static void dns_start(void) {}
 static int xTaskCreate(void (*fn)(void *), const char *name, unsigned stack, void *arg,
                        unsigned priority, void *handle) { return 1; }
 static void reset_response(void) {
