@@ -62,7 +62,7 @@ set_source_files_properties(src/release_notes_md.S PROPERTIES
 set(PORTABLE_SOURCES
   app_main.c console_cmds.c el_directory.c el_qso.c file_store.c onboard.c
   server_list.c settings.c ui.c ui_home.c ui_chat.c ui_wifi.c ui_account.c
-  web_config.c xml.c release_notes.c ui_notes.c)
+  web_config.c xml.c release_notes.c ui_notes.c qso_target.c)
 list(TRANSFORM PORTABLE_SOURCES PREPEND "${MAIN}/")
 
 add_executable(scheff-echolink

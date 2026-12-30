@@ -23,6 +23,7 @@
 #include "net_wifi.h"
 #include "onboard.h"
 #include "ota.h"
+#include "qso_target.h"
 #include "sdcard.h"
 #include "server_list.h"
 #include "settings.h"
@@ -409,6 +410,19 @@ static esp_err_t h_index(httpd_req_t *req)
     return httpd_resp_send(req, index_html_start, index_html_end - index_html_start - 1);
 }
 
+static void add_qso_status(cJSON *root)
+{
+    static const char *const STATES[] = {"idle", "connecting", "connected"};
+    qso_status_t q;
+    el_qso_get_status(&q);
+    cJSON *qso = cJSON_AddObjectToObject(root, "qso");
+    cJSON_AddStringToObject(qso, "state", STATES[q.state]);
+    cJSON_AddStringToObject(qso, "remote", q.remote_call);
+    cJSON_AddBoolToObject(qso, "receiving", q.receiving);
+    cJSON_AddBoolToObject(qso, "ptt", q.ptt);
+    cJSON_AddStringToObject(qso, "end_reason", q.end_reason);
+}
+
 static esp_err_t h_status(httpd_req_t *req)
 {
     cJSON *root = cJSON_CreateObject();
@@ -444,6 +458,7 @@ static esp_err_t h_status(httpd_req_t *req)
     cJSON_AddNumberToObject(root, "servers", server_list_count());
     cJSON_AddNumberToObject(root, "favorites", server_list_favorite_count());
     cJSON_AddBoolToObject(root, "onboarded", onboard_complete());
+    add_qso_status(root);
 #ifdef BOARD_VIBRATE
     cJSON_AddBoolToObject(root, "vibrate_supported", true);
 #else
@@ -1025,6 +1040,50 @@ static esp_err_t send_ok(httpd_req_t *req)
     return send_json(req, root);
 }
 
+// ---- calling ---------------------------------------------------------------
+
+// POST /api/qso/connect {"target": "<callsign, node or IPv4>"}. Refuses while a
+// call is up or being set up so a second click never drops the live QSO.
+static esp_err_t h_qso_connect(httpd_req_t *req)
+{
+    cJSON *j = read_json(req);
+    if (!j) return send_error(req, "400 Bad Request", "Bad request.");
+    const char *raw = json_str(j, "target");
+    char target[64] = "";
+    if (raw) {
+        while (*raw == ' ') raw++;
+        strlcpy(target, raw, sizeof(target));
+        size_t n = strlen(target);
+        while (n && target[n - 1] == ' ') target[--n] = 0;
+    }
+    cJSON_Delete(j);
+    if (!target[0]) return send_error(req, "400 Bad Request", "Choose a station to call.");
+    qso_status_t q;
+    el_qso_get_status(&q);
+    if (q.state != QSO_IDLE)
+        return send_error(req, "409 Conflict", "Already in a call. Disconnect first.");
+    // A saved entry may carry a fixed host or node number; anything else is
+    // dialed as typed (callsign or node).
+    server_entry_t entry;
+    if (!server_list_get(target, &entry)) {
+        memset(&entry, 0, sizeof(entry));
+        strlcpy(entry.call, target, sizeof(entry.call));
+    }
+    char resolved[64], err[160];
+    if (!qso_target_resolve(&entry, resolved, sizeof(resolved), err, sizeof(err)))
+        return send_error(req, "502 Bad Gateway", err);
+    if (el_qso_connect(resolved) != ESP_OK)
+        return send_error(req, "502 Bad Gateway", "Couldn't start the connection.");
+    return send_ok(req);
+}
+
+// POST /api/qso/disconnect
+static esp_err_t h_qso_disconnect(httpd_req_t *req)
+{
+    el_qso_disconnect();
+    return send_ok(req);
+}
+
 // POST /api/ota/check, /api/ota/install: start the job; /api/status follows it.
 static esp_err_t h_ota_check(httpd_req_t *req)
 {
@@ -1074,6 +1133,8 @@ esp_err_t web_config_start(void)
         {.uri = "/api/ota/check", .method = HTTP_POST, .handler = h_ota_check},
         {.uri = "/api/ota/install", .method = HTTP_POST, .handler = h_ota_install},
         {.uri = "/api/vibrate", .method = HTTP_POST, .handler = h_vibrate},
+        {.uri = "/api/qso/connect", .method = HTTP_POST, .handler = h_qso_connect},
+        {.uri = "/api/qso/disconnect", .method = HTTP_POST, .handler = h_qso_disconnect},
 #if !CONFIG_EL_LINUX
         {.uri = "/api/crash", .method = HTTP_GET, .handler = h_crash_list},
         {.uri = "/api/crash/file", .method = HTTP_GET, .handler = h_crash_file},

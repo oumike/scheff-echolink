@@ -62,6 +62,13 @@ button.plain{background:#2a2f38}button.stop{background:var(--stop)}
   <div id="status">Loading…</div>
 </section>
 
+<section id="callbar" hidden>
+  <h2>Call</h2>
+  <p id="callinfo"></p>
+  <button id="hangup" class="stop" type="button">Disconnect</button>
+  <div id="cmsg" class="msg"></div>
+</section>
+
 <section id="s-wifi">
   <h2><span class="step">1</span> Wi-Fi</h2>
   <button id="scan" type="button">Scan for networks</button>
@@ -194,6 +201,7 @@ async function refresh(){
   const first=!unlocked;setUnlocked(true);
   if(first){$('letter').value=s.favorites?'*':'A';loadServers();$('s-crash').hidden=!s.crash_reports;if(s.crash_reports)loadCrash()}
   applyOta(s.ota);
+  applyQso(s.qso);
   if(s.vibrate_supported&&$('s-dev').hidden)$('vib').value=s.vibrate;
   $('s-dev').hidden=!s.vibrate_supported;
   const w=s.wifi,a=s.account;
@@ -217,6 +225,21 @@ async function refresh(){
   else if(joining&&j.state==='failed'){joining=false;msg($('wmsg'),'err',j.msg)}
   $('join').disabled=j.state==='joining';
 }
+// The call in progress; the bar is hidden while idle.
+function applyQso(q){
+  $('callbar').hidden=!q||q.state==='idle';
+  if(!q||q.state==='idle')return;
+  $('callinfo').textContent=(q.state==='connecting'?'Connecting to '+q.remote+'…':'Connected to '+q.remote)+
+    (q.ptt?' - transmitting':q.receiving?' - receiving':'');
+}
+async function callStation(target){
+  try{await api('/api/qso/connect',{target});$('smsg').className='msg';refresh()}
+  catch(e){msg($('smsg'),'err',e.message)}
+}
+$('hangup').onclick=async()=>{
+  try{await api('/api/qso/disconnect',{});$('cmsg').className='msg';refresh()}
+  catch(e){msg($('cmsg'),'err',e.message)}
+};
 // Over-the-air update status; absent on the CardputerZero.
 const OSTATE={idle:'not checked yet',checking:'checking…','up-to-date':'up to date',available:'update available',installing:'installing…',done:'installed - restarting…',failed:'failed'};
 function applyOta(o){
@@ -288,6 +311,7 @@ function renderServers(){
       (s.favorite?'favorite - ':'')+esc(s.type==='other'?'station':s.type)+(s.node?' - node '+s.node:'')+(s.manual?' - manual':'')+(s.desc?' - '+esc(s.desc):'')+
       '</small></div><div class="acts"><button class="star'+(s.favorite?' on':'')+'" data-f="'+k+'" type="button" title="'+
       (s.favorite?'Unfavorite':'Favorite')+'">'+(s.favorite?'&#9733;':'&#9734;')+'</button>'+
+      '<button data-c="'+k+'" type="button">Connect</button>'+
       '<button class="plain" data-i="'+k+'" type="button">Edit</button></div></div>').join('')
     :'<p class="hint">'+(q?'No stations match “'+esc(q)+'”.':l==='*'?'No favorites yet. Tap ☆ on a station to add it.':
       'No stations starting with '+(l==='#'?'a digit':l)+'.')+'</p>';
@@ -317,6 +341,7 @@ function openForm(s){
 function closeForm(){editing=null;$('sform').style.display='none'}
 $('slist').onclick=async e=>{
   const b=e.target.closest('button[data-i]');if(b){openForm(servers[+b.dataset.i]);return}
+  const c=e.target.closest('button[data-c]');if(c){await callStation(servers[+c.dataset.c].call);return}
   const f=e.target.closest('button[data-f]');if(!f)return;
   const s=servers[+f.dataset.f];
   try{await api('/api/servers/favorite',{call:s.call,favorite:!s.favorite});s.favorite=!s.favorite;

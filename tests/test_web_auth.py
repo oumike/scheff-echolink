@@ -98,11 +98,119 @@ static void reset_response(void) {
     for name in (
         "h_status", "h_scan", "h_wifi", "h_account", "h_servers", "h_server_save", "h_server_delete",
         "h_server_favorite", "h_export_download", "h_import_upload", "h_sd_export", "h_sd_import",
-        "h_ota_check", "h_ota_install", "h_vibrate",
+        "h_ota_check", "h_ota_install", "h_vibrate", "h_qso_connect", "h_qso_disconnect",
     ):
         code += f"\n#define {name} action\n"
     code += function("main/web_config.c", "esp_err_t web_config_start(")
     return code
+
+
+def qso_program():
+    code = COMMON + header("linux/compat/esp_http_server.h") + header("main/el_qso.h")
+    code += header("main/el_directory.h") + header("main/server_list.h") + header("main/qso_target.h") + r"""
+typedef struct { const char *target; } cJSON;
+static cJSON body, reply;
+static const char *input_target = "";
+static char out[512];
+static int response_status, connects, disconnects;
+static esp_err_t connect_result = ESP_OK;
+static char connected_to[32];
+static qso_status_t stub = {.state = QSO_IDLE};
+static cJSON *read_json(httpd_req_t *req) { body.target = input_target; return input_target ? &body : NULL; }
+static const char *json_str(cJSON *obj, const char *key) { return obj->target; }
+static void cJSON_Delete(cJSON *obj) {}
+static cJSON *cJSON_CreateObject(void) { return &reply; }
+static cJSON *cJSON_AddObjectToObject(cJSON *obj, const char *key) {
+    snprintf(out + strlen(out), sizeof(out) - strlen(out), "%s:", key);
+    return obj;
+}
+static void cJSON_AddStringToObject(cJSON *obj, const char *key, const char *value) {
+    snprintf(out + strlen(out), sizeof(out) - strlen(out), "%s=%s;", key, value);
+}
+static void cJSON_AddBoolToObject(cJSON *obj, const char *key, bool value) {
+    snprintf(out + strlen(out), sizeof(out) - strlen(out), "%s=%d;", key, value);
+}
+static esp_err_t send_json(httpd_req_t *req, cJSON *obj) { response_status = 200; return ESP_OK; }
+static esp_err_t send_ok(httpd_req_t *req) { response_status = 200; return ESP_OK; }
+static esp_err_t send_error(httpd_req_t *req, const char *status, const char *message) {
+    response_status = atoi(status);
+    return ESP_OK;
+}
+void el_qso_get_status(qso_status_t *s) { *s = stub; }
+esp_err_t el_qso_connect(const char *target) {
+    connects++;
+    strlcpy(connected_to, target, sizeof(connected_to));
+    return connect_result;
+}
+void el_qso_disconnect(void) { disconnects++; }
+static bool resolvable = true;
+bool server_list_get(const char *call, server_entry_t *out) {
+    if (strcmp(call, "W1AW-R")) return false;
+    *out = (server_entry_t){.call = "W1AW-R", .host = "192.0.2.7"};
+    return true;
+}
+bool qso_target_resolve(const server_entry_t *e, char *out, size_t size, char *err, size_t err_size) {
+    if (!resolvable) { strlcpy(err, "offline", err_size); return false; }
+    strlcpy(out, e->host[0] ? e->host : e->call, size);
+    return true;
+}
+"""
+    for signature in ("static void add_qso_status(", "static esp_err_t h_qso_connect(",
+                      "static esp_err_t h_qso_disconnect("):
+        code += function("main/web_config.c", signature)
+    return code
+
+
+class WebQsoTests(unittest.TestCase):
+    def test_connect_rules_and_status(self):
+        run_c(qso_program() + r"""
+int main(void) {
+    httpd_req_t req = {0};
+    input_target = "  ";
+    h_qso_connect(&req);
+    assert(response_status == 400 && connects == 0);
+    input_target = NULL;
+    h_qso_connect(&req);
+    assert(response_status == 400 && connects == 0);
+
+    input_target = " W1AW-R ";
+    h_qso_connect(&req);
+    assert(response_status == 200 && connects == 1 && !strcmp(connected_to, "192.0.2.7"));
+    input_target = "1234";
+    h_qso_connect(&req);
+    assert(response_status == 200 && connects == 2 && !strcmp(connected_to, "1234"));
+    resolvable = false;
+    h_qso_connect(&req);
+    assert(response_status == 502 && connects == 2);
+    resolvable = true;
+
+    connect_result = ESP_ERR_NOT_FOUND;
+    h_qso_connect(&req);
+    assert(response_status == 502);
+
+    connect_result = ESP_OK;
+    for (int state = QSO_CONNECTING; state <= QSO_CONNECTED; state++) {
+        stub.state = state;
+        connects = 0;
+        h_qso_connect(&req);
+        assert(response_status == 409 && connects == 0 && disconnects == 0);
+    }
+
+    h_qso_disconnect(&req);
+    assert(response_status == 200 && disconnects == 1);
+
+    strcpy(stub.remote_call, "W1AW-R");
+    stub.receiving = true;
+    strcpy(stub.end_reason, "no answer");
+    out[0] = 0;
+    add_qso_status(&reply);
+    assert(!strcmp(out, "qso:state=connected;remote=W1AW-R;receiving=1;ptt=0;end_reason=no answer;"));
+    stub.state = QSO_IDLE;
+    out[0] = 0;
+    add_qso_status(&reply);
+    assert(strstr(out, "state=idle;"));
+}
+""")
 
 
 class WebAuthTests(unittest.TestCase):

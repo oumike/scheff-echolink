@@ -3,7 +3,7 @@ set(COMMON_SRCS
      "console_cmds.c" "lv_mem_psram.c" "server_list.c" "xml.c" "file_store.c"
      "ui.c" "ui_wifi.c" "ui_account.c" "ui_home.c" "ui_chat.c"
      "onboard.c" "web_config.c" "release_notes.c" "ui_notes.c" "crash_report.c"
-     "ota.c" "ota_logic.c")
+     "ota.c" "ota_logic.c" "qso_target.c")
 
 if(IDF_TARGET STREQUAL "esp32s3")
      # Requirements are resolved before sdkconfig is applied, so they cover

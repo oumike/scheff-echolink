@@ -31,7 +31,8 @@ def run_page(body, authorized=False):
 const assert = require('node:assert/strict');
 const vm = require('node:vm');
 const calls = [], downloads = [], intervals = [];
-let joinState = 'idle', loginError = false, ota, vibrateSupported = false;
+let joinState = 'idle', loginError = false, ota, vibrateSupported = false,
+  qso = {state:'idle', remote:'', receiving:false, ptt:false, end_reason:''}, stations = [], connectStatus = 200;
 for (const element of Object.values(elements)) {
   Object.assign(element, {
     style: {}, classList: {toggle(){}}, focus(){},
@@ -66,11 +67,17 @@ const page = vm.createContext({
       account: {callsign:'N0CALL', has_password:true, name:'Local', location:''},
       dir: {logged_in:true, count:1}, servers:0, favorites:0,
       ap: {active:false}, join: {state:joinState}, ota,
-      vibrate_supported: vibrateSupported, vibrate: 'medium'
+      vibrate_supported: vibrateSupported, vibrate: 'medium', qso
     });
-    if (path.startsWith('/api/servers?')) return response(200, {page:0, more:false, servers:[]});
+    if (path.startsWith('/api/servers?')) return response(200, {page:0, more:false, servers:stations});
     if (path === '/api/servers/export') return response(200, {});
     if (path === '/api/servers/import') return response(200, {settings:true, count:1});
+    if (path === '/api/qso/connect') {
+      if (connectStatus !== 200) return response(connectStatus, {error:'Already in a call. Disconnect first.'});
+      qso = {...qso, state:'connecting', remote:JSON.parse(options.body).target};
+      return response(200, {ok:true});
+    }
+    if (path === '/api/qso/disconnect') { qso = {...qso, state:'idle'}; return response(200, {ok:true}); }
     if (path === '/api/vibrate') return response(200, {vibrate: JSON.parse(options.body).vibrate});
     if (path === '/api/wifi') { joinState = 'ok'; return response(200, {}); }
     if (path === '/api/ota/install') { ota = {...ota, state:'installing', percent:0}; return response(200, {ok:true}); }
@@ -138,6 +145,31 @@ assert.equal(elements.config.hidden, true);
 assert.match(elements.bmsg.textContent, /current access code/);
 """, authorized=True)
 
+
+    def test_stations_can_be_called_and_the_call_bar_hangs_up(self):
+        run_page(r"""
+stations = [{call:'W1AW-R', type:'repeater', node:1234, desc:'', host:'', favorite:false, manual:false}];
+await page.loadServers();
+assert.equal(elements.callbar.hidden, true);
+assert.match(elements.slist.innerHTML, /data-c="0"[^>]*>Connect</);
+await elements.slist.onclick({target:{closest:sel=>sel === 'button[data-c]' ? {dataset:{c:'0'}} : null}});
+await flush();
+const call = calls.find(c=>c.path === '/api/qso/connect');
+assert.deepEqual(JSON.parse(call.body), {target:'W1AW-R'});
+assert.equal(elements.callbar.hidden, false);
+assert.match(elements.callinfo.textContent, /Connecting to W1AW-R/);
+qso = {...qso, state:'connected', receiving:true};
+await page.refresh();
+assert.match(elements.callinfo.textContent, /Connected to W1AW-R/);
+assert.match(elements.callinfo.textContent, /receiving/i);
+await elements.hangup.onclick();
+await flush();
+assert.ok(calls.some(c=>c.path === '/api/qso/disconnect' && c.method === 'POST'));
+assert.equal(elements.callbar.hidden, true);
+connectStatus = 409;
+await elements.slist.onclick({target:{closest:sel=>sel === 'button[data-c]' ? {dataset:{c:'0'}} : null}});
+assert.match(elements.smsg.textContent, /Already in a call/);
+""", authorized=True)
 
     def test_vibration_control_only_with_a_motor_and_saves_the_choice(self):
         run_page(r"""
