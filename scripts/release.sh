@@ -15,7 +15,7 @@
 set -euo pipefail
 
 APP_NAME="Scheff for EchoLink"
-APP_ABOUT="an EchoLink client for ESP32 handhelds (LilyGO T-Deck Plus, T-Display P4, Seeed Wio Tracker L2, M5Stack Tab5, M5Stack Cardputer-Adv) and the M5Stack CardputerZero (a Linux .deb)"
+APP_ABOUT="an EchoLink client for ESP32 handhelds (LilyGO T-Deck Plus, T-Display P4, Seeed Wio Tracker L2, M5Stack Tab5, M5Stack Cardputer-Adv, Waveshare ESP32-S3-LR1121-OLED-1.54) and the M5Stack CardputerZero (a Linux .deb)"
 
 NOTES_FILE="RELEASE_NOTES.md"
 cd "$(dirname "$0")/.."
