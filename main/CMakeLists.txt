@@ -16,7 +16,7 @@ if(IDF_TARGET STREQUAL "esp32s3")
           # Four buttons and a 128x64 OLED: its own UI instead of the touch UI.
           set(PLATFORM_SRCS "board_waveshare_lr1121.c" "display_waveshare_lr1121.c"
                                 "audio_waveshare_lr1121.c" "sdcard_wio_l2.c"
-                                "ui_oled.c" "oled_logic.c")
+                                "ui_oled.c" "oled_logic.c" "font_tomthumb.c")
      elseif(CONFIG_EL_BOARD_CARDPUTER_ADV)
           set(PLATFORM_SRCS "board_cardputer_adv.c" "display_cardputer_adv.c"
                                 "audio_cardputer_adv.c" "keys_cardputer_adv.c" "ptt.c"

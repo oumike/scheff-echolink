@@ -40,6 +40,8 @@
 #include "settings.h"
 #include "web_config.h"
 
+LV_FONT_DECLARE(font_tomthumb);
+
 static const char *TAG = "ui_oled";
 
 #define POLL_MS 10
@@ -186,6 +188,18 @@ static void set_big(const char *s)
     lv_label_set_text(s_big, s);
 }
 
+// Setup and Info lines too long for unscii_8 (16 characters) drop to Tom
+// Thumb (4 px a character, 32 a line) rather than end in dots.
+static void fit_lines(void)
+{
+    for (int i = 0; i < 4; i++) {
+        const lv_font_t *font = strlen(lv_label_get_text(s_lines[i])) > 16 ? &font_tomthumb : &lv_font_unscii_8;
+        lv_obj_set_style_text_font(s_lines[i], font, 0);
+        lv_obj_set_height(s_lines[i], lv_font_get_line_height(font));
+        lv_obj_set_y(s_lines[i], 16 + i * 12 + (font == &font_tomthumb ? 1 : 0));
+    }
+}
+
 static void draw_home(uint32_t now)
 {
     const qso_status_t *q = &s_qso;
@@ -286,6 +300,7 @@ static void redraw(uint32_t now)
     if (view == OLED_VIEW_INFO) draw_info();
     else if (view == OLED_VIEW_SETUP) draw_setup();
     else draw_home(now);
+    if (view != OLED_VIEW_HOME) fit_lines();
     show(s_page, view != OLED_VIEW_HOME);
     show(s_home, view == OLED_VIEW_HOME);
     show(s_overlay, s_overlay_on);
