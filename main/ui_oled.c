@@ -4,8 +4,8 @@
 //   PTT   connected: hold to talk / idle, held 1 s: call the shown favorite
 //   MENU  idle: next favorite; connected: "Disconnect?", again to confirm
 //         long: Info screen
-//   BOOT  volume up / long: screen off
-//   PWR   volume down (held 3 s it is the hardware power switch)
+//   BOOT  volume down / long: screen off
+//   PWR   volume up (held 3 s it is the hardware power switch)
 //   MENU+BOOT held 3 s: the setup hotspot, for 10 minutes
 //
 // One task polls the buttons every 10 ms and redraws when something changed
@@ -438,10 +438,10 @@ static void on_event(btn_event_t ev, char which, uint32_t now)
         break;
     case 'B':
         if (ev == BTN_LONG) oled_saver_force_off(&s_saver);
-        else change_volume(VOLUME_STEP, now);
+        else change_volume(-VOLUME_STEP, now);
         break;
     case 'P':
-        if (ev == BTN_SHORT) change_volume(-VOLUME_STEP, now);
+        if (ev == BTN_SHORT) change_volume(VOLUME_STEP, now);
         break;
     }
 }

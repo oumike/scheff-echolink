@@ -146,8 +146,8 @@ the touch screens. Set up Wi-Fi and the account, and pick favorites, on the
 | --- | --- | --- |
 | PTT | connected: hold to talk | idle: call the favorite shown (releasing doesn't key) |
 | MENU | idle: next favorite; connected: "Disconnect?", press again within 3 s to confirm | Info screen (SSID, IP, access code, version) |
-| BOOT | volume +10 | screen off |
-| PWR | volume −10 | — (held 3 s it switches the board off) |
+| BOOT | volume −10 | screen off |
+| PWR | volume +10 | — (held 3 s it switches the board off) |
 
 Holding MENU and BOOT together for 3 s starts the setup hotspot for 10
 minutes; after setup, the hotspot also comes up by itself when Wi-Fi has had

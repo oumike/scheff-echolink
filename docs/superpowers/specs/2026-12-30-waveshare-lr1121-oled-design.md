@@ -112,8 +112,8 @@ firmware version.
 |---|---|---|
 | PTT (6) | connected: hold to talk | idle: call the shown favorite (release doesn't key) |
 | MENU (5) | idle: next favorite; connected: "Disconnect?" — MENU again within 3 s confirms | Info |
-| BOOT (0) | volume +10 | screen off/on |
-| PWR (4) | volume −10 | nothing |
+| BOOT (0) | volume −10 | screen off/on |
+| PWR (4) | volume +10 | nothing |
 
 PTT while connecting does nothing. Volume saved via the `volume` setting.
 PWR polarity learned as in zello (level stable 2 s = released).
