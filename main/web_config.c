@@ -13,7 +13,6 @@
 #include "esp_log.h"
 #include "esp_random.h"
 #include "esp_timer.h"
-#include "lwip/sockets.h"
 #include "audio.h"
 #include "board.h"
 #include "el_directory.h"
@@ -59,8 +58,6 @@ extern const char index_html_start[] asm("_binary_index_html_start");
 extern const char index_html_end[] asm("_binary_index_html_end");
 
 static httpd_handle_t s_httpd;
-static volatile bool s_dns_run;
-static volatile bool s_dns_alive;
 static bool s_ap_stop_pending;
 // A hotspot started with web_config_hotspot_start(): its owner stops it.
 static volatile bool s_ap_on_request;
@@ -75,54 +72,6 @@ static struct {
     char pass[65];
     char msg[96];
 } s_join;
-
-// ---- captive DNS: every name resolves to the setup hotspot ------------------
-
-static void dns_task(void *arg)
-{
-    int fd = socket(AF_INET, SOCK_DGRAM, 0);
-    struct sockaddr_in addr = {.sin_family = AF_INET, .sin_port = htons(53), .sin_addr.s_addr = htonl(INADDR_ANY)};
-    if (fd < 0 || bind(fd, (struct sockaddr *)&addr, sizeof(addr)) < 0) {
-        ESP_LOGE(TAG, "DNS bind failed");
-        if (fd >= 0) close(fd);
-        s_dns_run = false;
-        s_dns_alive = false;
-        vTaskDelete(NULL);
-    }
-    struct timeval tv = {.tv_sec = 1};
-    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
-
-    uint8_t buf[512];
-    while (s_dns_run) {
-        struct sockaddr_in from;
-        socklen_t fl = sizeof(from);
-        int n = recvfrom(fd, buf, sizeof(buf) - 16, 0, (struct sockaddr *)&from, &fl);
-        if (n < 12) continue;
-        if (buf[2] & 0x80 || (buf[2] & 0x78) || buf[5] != 1) continue;  // queries with one question only
-
-        // Walk the question name to find its type.
-        int p = 12;
-        while (p < n && buf[p]) p += buf[p] + 1;
-        if (p + 5 > n) continue;
-        uint16_t qtype = (buf[p + 1] << 8) | buf[p + 2];
-        int qend = p + 5;
-
-        buf[2] = 0x84 | (buf[2] & 0x01);  // response, authoritative, keep RD
-        buf[3] = 0x80;                    // RA, no error
-        buf[6] = 0, buf[7] = qtype == 1 ? 1 : 0;
-        buf[8] = buf[9] = buf[10] = buf[11] = 0;
-        int len = qend;
-        if (qtype == 1) {  // A: 192.168.4.1; anything else gets no answers
-            static const uint8_t ans[] = {0xC0, 0x0C, 0, 1, 0, 1, 0, 0, 0, 60, 0, 4, 192, 168, 4, 1};
-            memcpy(buf + qend, ans, sizeof(ans));
-            len += sizeof(ans);
-        }
-        sendto(fd, buf, len, 0, (struct sockaddr *)&from, fl);
-    }
-    close(fd);
-    s_dns_alive = false;
-    vTaskDelete(NULL);
-}
 
 // ---- helpers ---------------------------------------------------------------
 
@@ -941,25 +890,7 @@ static esp_err_t h_sd_import(httpd_req_t *req)
     return err;
 }
 
-// Phones probe fixed URLs (generate_204, hotspot-detect.html, ...) to detect
-// a captive portal; sending those to the page makes the setup sheet pop up.
-static esp_err_t h_not_found(httpd_req_t *req, httpd_err_code_t err)
-{
-    httpd_resp_set_status(req, "302 Found");
-    httpd_resp_set_hdr(req, "Location", "/");
-    return httpd_resp_send(req, NULL, 0);
-}
-
 // ---- hotspot lifetime ------------------------------------------------------
-
-static void dns_start(void)
-{
-    s_dns_run = true;
-    // A task still winding down (it checks once a second) just carries on.
-    if (s_dns_alive) return;
-    s_dns_alive = true;
-    if (xTaskCreate(dns_task, "web_dns", 3072, NULL, 4, NULL) != pdPASS) s_dns_alive = s_dns_run = false;
-}
 
 static void ap_stop_task(void *arg)
 {
@@ -973,7 +904,6 @@ static void ap_stop_task(void *arg)
             vTaskDelay(pdMS_TO_TICKS(500));
         }
         if (net_wifi_has_ip() && !s_ap_on_request) {
-            s_dns_run = false;
             net_wifi_ap_stop();
         }
     }
@@ -997,7 +927,6 @@ esp_err_t web_config_hotspot_start(void)
         s_ap_on_request = false;
         return err;
     }
-    dns_start();
     ESP_LOGI(TAG, "setup hotspot up (on request)");
     return ESP_OK;
 }
@@ -1006,7 +935,6 @@ void web_config_hotspot_stop(void)
 {
     if (!s_ap_on_request) return;
     s_ap_on_request = false;
-    s_dns_run = false;
     net_wifi_ap_stop();
     ESP_LOGI(TAG, "setup hotspot down (on request)");
 }
@@ -1191,16 +1119,11 @@ esp_err_t web_config_start(void)
             return e;
         }
     }
-    httpd_register_err_handler(s_httpd, HTTPD_404_NOT_FOUND, h_not_found);
-
     onboard_set_web_cb(onboard_changed);
 
     // Until onboarding is done, also offer the setup hotspot. Its monitor
     // turns it off after station Wi-Fi has a confirmed IP.
-    if (!onboard_complete() && net_wifi_ap_start() == ESP_OK) {
-        dns_start();
-        onboard_changed();
-    }
+    if (!onboard_complete() && net_wifi_ap_start() == ESP_OK) onboard_changed();
     ESP_LOGI(TAG, "web config on port %u%s", (unsigned)cfg.server_port, net_wifi_ap_active() ? " (setup hotspot up)" : "");
     printf("Web config access code: %s\n", s_access_code);
     return ESP_OK;

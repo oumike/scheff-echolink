@@ -614,7 +614,7 @@ main/
   saver_logo.c     the screensaver's logo, made from linux/packaging/icon.svg
                    by scripts/make_saver_logo.py
   onboard.*        onboarding state shared by the screen and the web config
-  web_config.c     setup hotspot, captive DNS and HTTP API; page in web/index.html
+  web_config.c     setup hotspot and HTTP API; page in web/index.html
   ota.c/.h         signed over-the-air updates from GitHub releases
                    (ota_logic.c: tag parsing; ota_signing_pubkey.h: the key)
   sdcard.*         microSD (SDMMC slot 0, 4-bit) at /sdcard
