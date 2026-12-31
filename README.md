@@ -312,9 +312,8 @@ before the partition table, that `otadata` in the full image is blank (so a
 USB flash always boots `ota_0`), and that the app is the one at `ota_0` and
 fits both app slots.
 
-Launcher lists firmware per board from LauncherHub. These boards have a
-Launcher build (the Cardputer-Adv's full image should install the same way,
-but hasn't been tried under Launcher):
+Launcher lists firmware per board from LauncherHub, which indexes the full
+images of these boards (the Waveshare LR1121 board has no Launcher port):
 
 | Board | Launcher category |
 | --- | --- |
@@ -322,12 +321,15 @@ but hasn't been tried under Launcher):
 | `tab5` | `tab5` |
 | `tdeck-plus` | `t-deck` |
 | `wio-tracker-l2` | `seeedstudio_wio_tracker_l2` |
+| `cardputer-adv` | `cardputer-adv` |
 
-Under Launcher the device runs Launcher's partition table. Launcher adds the
-4 MB `storage` FAT partition only when it installs the full image (from the SD
-card or from a LauncherHub entry that indexes the full image), because only
-the full image carries our partition table. Installed from the `-app.bin`
-there is no `storage`: the server lists then live on the microSD card in
+Under Launcher the device runs Launcher's partition table. Launcher adds a
+`storage` FAT partition only when it installs the full image (from the SD
+card or from LauncherHub), because only the full image carries our partition
+table, and makes it 448 KB rather than 4 MB. That holds the server lists, but
+not the Cardputer-Adv's station file (about 520 KB): under Launcher the
+Cardputer-Adv needs a microSD card for the station list. Installed from the
+`-app.bin` there is no `storage`: the server lists then live on the microSD card in
 `/sdcard/echolink/`, and without a card they are rebuilt from the directory
 after each boot, and edits and favorites aren't kept. Settings stay in NVS,
 which Launcher shares. Launcher's own `coredump` partition (64 KB) is smaller
