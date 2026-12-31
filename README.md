@@ -134,7 +134,7 @@ has been checked on a device yet.
 | Wi-Fi | Native ESP32-S3 Wi-Fi |
 | Buttons | PTT = GPIO6, MENU = GPIO5, BOOT = GPIO0 (all active low), PWR = GPIO4 (also the hardware power switch) |
 | Vibration | Motor on GPIO9, LEDC PWM |
-| Storage | microSD over 1-bit SDMMC: CLK 12, CMD 10, D0 11 |
+| Storage | No microSD slot: the server lists live in the internal `storage` partition, and SD backup and crash reports are unavailable |
 | Battery | BQ27220 fuel gauge at 0x55 (charge and charging state) |
 
 The LR1121 LoRa radio isn't used: its CS (GPIO42) is held high. There is no
@@ -439,7 +439,8 @@ The page also manages servers:
   - **Export to SD card** and **Import from SD card** use
     `scheff-echolink-backup.xml` at the root of a FAT-formatted microSD card.
     Import also reads `echolink-p4-backup.xml`, the name from before the
-    rename.
+    rename. Boards without a microSD slot (the Waveshare
+    LR1121) don't show these buttons.
 
   The complete backup includes Wi-Fi and EchoLink passwords in readable form,
   so store it securely. Restoring a backup keeps the current list: its

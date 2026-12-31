@@ -204,6 +204,7 @@ async function refresh(){
   applyQso(s.qso);
   if(s.vibrate_supported&&$('s-dev').hidden)$('vib').value=s.vibrate;
   $('s-dev').hidden=!s.vibrate_supported;
+  $('sdx').hidden=$('sdi').hidden=!s.sd_supported;
   const w=s.wifi,a=s.account;
   $('status').innerHTML=
     row('Wi-Fi',w.connected?esc(w.ssid)+' ('+esc(w.ip)+')':(w.ssid?'connecting to '+esc(w.ssid)+'…':'not set up'))+

@@ -237,10 +237,8 @@
 // Vibration motor through a MOSFET, high = on.
 #define BOARD_VIBRATE         9
 
-// microSD, 1-bit SDMMC through the GPIO matrix (sdcard_wio_l2.c).
-#define BOARD_SD_CLK         12
-#define BOARD_SD_CMD         10
-#define BOARD_SD_D0          11
+// No microSD slot (sdcard_none.c): no SD backup and no crash reports.
+#define BOARD_NO_SDCARD
 
 // LR1121 chip select, held high so the radio stays quiet.
 #define BOARD_LORA_CS        42

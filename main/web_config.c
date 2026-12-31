@@ -419,7 +419,12 @@ static esp_err_t h_status(httpd_req_t *req)
     cJSON_AddBoolToObject(root, "vibrate_supported", false);
 #endif
     cJSON_AddStringToObject(root, "vibrate", settings_vibrate_name(g_settings.vibrate));
-#if CONFIG_EL_LINUX
+#ifdef BOARD_NO_SDCARD
+    cJSON_AddBoolToObject(root, "sd_supported", false);
+#else
+    cJSON_AddBoolToObject(root, "sd_supported", true);
+#endif
+#if CONFIG_EL_LINUX || defined(BOARD_NO_SDCARD)
     cJSON_AddBoolToObject(root, "crash_reports", false);
 #else
     cJSON_AddBoolToObject(root, "crash_reports", true);
